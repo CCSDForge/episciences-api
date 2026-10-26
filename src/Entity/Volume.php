@@ -3,8 +3,7 @@
 namespace App\Entity;
 
 use App\OpenApi\OpenApiSchemas;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -78,9 +77,11 @@ use Symfony\Component\Validator\Constraints\Choice;
             ],
         ),
 
-    ], provider: VolumeStateProvider::class
+    ], provider: VolumeStateProvider::class,
+    parameters: [
+        'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
+    ],
 )]
-#[ApiFilter(SearchFilter::class, properties: ['vid' => 'exact'])]
 class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
 {
     public const TABLE = 'VOLUME';
