@@ -27,7 +27,8 @@ use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
  * The field list is derived from the serializer metadata, so a field added to
  * the collection groups is loaded without touching this class. Fields that are
  * not loaded stay uninitialized on the hydrated objects: do not read them while
- * handling the collection.
+ * handling the collection. RECORD belongs to no group: it is never loaded, even
+ * with GET /api/papers/?full=true (which only adds DOCUMENT).
  *
  * Applied after API Platform's EagerLoadingExtension (priority -18), which adds the fetch joins.
  */
@@ -56,7 +57,9 @@ class PaperCollectionPartialExtension implements QueryCollectionExtensionInterfa
             return;
         }
 
-        $groups = (array)($operation->getNormalizationContext()[AbstractNormalizer::GROUPS] ?? []);
+        // Groups of the request (serializer context given by the ReadProvider, e.g. the item group added with
+        // GET /api/papers/?full=true), else those of the operation
+        $groups = (array)($context[AbstractNormalizer::GROUPS] ?? $operation->getNormalizationContext()[AbstractNormalizer::GROUPS] ?? []);
 
         if ($groups === []) { // every property is serialized: nothing to skip
             return;

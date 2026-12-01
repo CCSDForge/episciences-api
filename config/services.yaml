@@ -66,6 +66,11 @@ services:
         decorates: 'api_platform.hydra.normalizer.collection'
         arguments: [ '@App\Serializer\Normalizer\ApiCollectionNormalizer.inner' ]
 
+    # GET /api/papers/?full=true: the papers are also serialized with the group of the item
+    App\Serializer\PaperFullListingContextBuilder:
+        decorates: 'api_platform.serializer.context_builder'
+        arguments: ['@App\Serializer\PaperFullListingContextBuilder.inner']
+
     'App\Serializer\Normalizer\ApiItemNormalizer': # JSON-LD format
         decorates: 'api_platform.jsonld.normalizer.item'
 
