@@ -9,6 +9,14 @@ abstract class AbstractVolumeSection
 {
 
     use ToolsTrait;
+
+    /**
+     * `papers=false`: the papers of the volumes (sections) are not serialized (VolumeSectionPapersContextBuilder),
+     * their number stays in totalPublishedArticles. Serialized by default.
+     */
+    public const PAPERS_PARAM = 'papers';
+    public const PAPERS_PARAM_DESCRIPTION = 'If false, the papers (`papers`) are not returned, which makes the response much lighter; their number stays in `totalPublishedArticles`. Returned by default.';
+
     protected array $committee;
     protected ?int $totalPublishedArticles = null;
 

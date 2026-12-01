@@ -5,17 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Serializer;
 
 use ApiPlatform\State\SerializerContextBuilderInterface;
+use App\Entity\Paper;
 use App\Entity\Section;
 use App\Entity\Volume;
-use App\Serializer\SectionPapersContextBuilder;
+use App\Serializer\VolumeSectionPapersContextBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * GET /api/sections/{sid}?papers=false and GET /api/sections?papers=false: the papers are not serialized.
+ * GET /api/volumes and /api/sections with papers=false: the papers are not serialized.
  */
-class SectionPapersContextBuilderTest extends TestCase
+class VolumeSectionPapersContextBuilderTest extends TestCase
 {
     /**
      * @return array<string, array{string}>
@@ -29,9 +30,15 @@ class SectionPapersContextBuilderTest extends TestCase
     }
 
     #[DataProvider('excludedProvider')]
-    public function testIgnoresThePapers(string $query): void
+    public function testIgnoresThePapersOfTheSections(string $query): void
     {
         $this->assertSame(['papers'], $this->build($query)['ignored_attributes']);
+    }
+
+    #[DataProvider('excludedProvider')]
+    public function testIgnoresThePapersOfTheVolumes(string $query): void
+    {
+        $this->assertSame(['papers'], $this->build($query, Volume::class)['ignored_attributes']);
     }
 
     public function testKeepsTheIgnoredAttributesOfTheContext(): void
@@ -64,7 +71,7 @@ class SectionPapersContextBuilderTest extends TestCase
 
     public function testKeepsThePapersOfTheOtherResources(): void
     {
-        $this->assertArrayNotHasKey('ignored_attributes', $this->build('papers=false', Volume::class));
+        $this->assertArrayNotHasKey('ignored_attributes', $this->build('papers=false', Paper::class));
     }
 
     public function testKeepsTheDenormalizationContext(): void
@@ -82,6 +89,6 @@ class SectionPapersContextBuilderTest extends TestCase
         $decorated = $this->createStub(SerializerContextBuilderInterface::class);
         $decorated->method('createFromRequest')->willReturn(['resource_class' => $resourceClass, ...$decoratedContext]);
 
-        return new SectionPapersContextBuilder($decorated)->createFromRequest(Request::create('/api/sections/1?' . $query), $normalization);
+        return new VolumeSectionPapersContextBuilder($decorated)->createFromRequest(Request::create('/api/sections/1?' . $query), $normalization);
     }
 }

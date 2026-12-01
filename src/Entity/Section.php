@@ -87,13 +87,6 @@ use App\OpenApi\QueryParameters;
 class Section extends AbstractVolumeSection implements EntityIdentifierInterface
 {
     public const TABLE = 'SECTION';
-
-    /**
-     * `papers=false`: the papers of the section are not serialized (SectionPapersContextBuilder), their number
-     * stays in totalPublishedArticles. Serialized by default.
-     */
-    public const PAPERS_PARAM = 'papers';
-    public const PAPERS_PARAM_DESCRIPTION = 'If false, the papers of the section (`papers`) are not returned, which makes the response much lighter; their number stays in `totalPublishedArticles`. Returned by default.';
     public const DEFAULT_URI_TEMPLATE = '/sections{._format}';
     /**
      * @var int
