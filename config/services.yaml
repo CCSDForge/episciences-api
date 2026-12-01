@@ -77,7 +77,10 @@ services:
     'App\Serializer\Normalizer\ApiObjectNormalizer': # JSON-LD format, objects that are not API resources
         decorates: 'api_platform.jsonld.normalizer.object'
 
-#    'app.serializer.normalizer.item.json': #JSONformat
-#        class: 'App\Serializer\Normalizer\ApiItemNormalizer'
-#        decorates: 'api_platform.serializer.normalizer.item'
+    # Plain JSON format: same additions as in JSON-LD (e.g. committee and totalPublishedArticles of the
+    # volumes and sections)
+    'app.serializer.normalizer.item.json':
+        class: 'App\Serializer\Normalizer\ApiItemNormalizer'
+        decorates: 'api_platform.serializer.normalizer.item'
+        arguments: ['@.inner']
 

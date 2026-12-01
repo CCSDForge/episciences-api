@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ## Unreleased
 ### Fixed
+- Plain JSON format (`Accept: application/json`): the volumes and sections now hold `committee` and `totalPublishedArticles`, and the items get the same additions as in JSON-LD (the item normalizer of the application also handles this format).
 ### Added
 ### Changed
 ### Deprecated
