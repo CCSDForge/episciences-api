@@ -82,7 +82,7 @@ use Symfony\Component\Validator\Constraints\Choice;
                 // Validates the scope parameter, documented with the other parameters of the operation
                 self::SCOPE_PARAM => new QueryParameter(schema: self::SCOPE_SCHEMA),
                 // Validates the full parameter (a single boolean), documented with the other parameters of the operation
-                PaperFullListing::PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: ['true', 'false', '1', '0'])]),
+                PaperFullListing::PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
         ),
     ],

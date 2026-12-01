@@ -21,6 +21,9 @@ final class QueryParameters
 
     public const array BOOLEAN = ['type' => 'boolean'];
 
+    /** Values accepted for a boolean query parameter validated by a Choice constraint (422 otherwise) */
+    public const array BOOLEAN_VALUES = ['true', 'false', '1', '0'];
+
     public const array DATE = ['type' => 'string', 'format' => 'date'];
 
     public const array STRINGS = ['type' => 'array', 'items' => self::STRING];

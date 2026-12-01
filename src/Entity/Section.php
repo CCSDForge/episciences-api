@@ -7,6 +7,7 @@ use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\AppConstants;
@@ -16,6 +17,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints\Choice;
 use App\OpenApi\QueryParameters;
 
 /**
@@ -33,11 +35,16 @@ use App\OpenApi\QueryParameters;
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular Section',
                 description: 'Consult a particular Section, including its papers, by its identifier (sid).',
-
+                parameters: [
+                    new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
+                ],
             ),
 
             normalizationContext: [
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['section']['item']['read'][0]],
+            ],
+            parameters: [
+                self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
 
 
@@ -60,12 +67,16 @@ use App\OpenApi\QueryParameters;
                         ],
                         explode: false,
                     ),
+                    new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
 
             ),
             order: ['rvid' => AppConstants::ORDER_DESC, 'position' => AppConstants::ORDER_ASC, 'sid' => AppConstants::ORDER_ASC],
             normalizationContext: [
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['section']['collection']['read'][0]],
+            ],
+            parameters: [
+                self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
 
         ),
@@ -76,6 +87,13 @@ use App\OpenApi\QueryParameters;
 class Section extends AbstractVolumeSection implements EntityIdentifierInterface
 {
     public const TABLE = 'SECTION';
+
+    /**
+     * `papers=false`: the papers of the section are not serialized (SectionPapersContextBuilder), their number
+     * stays in totalPublishedArticles. Serialized by default.
+     */
+    public const PAPERS_PARAM = 'papers';
+    public const PAPERS_PARAM_DESCRIPTION = 'If false, the papers of the section (`papers`) are not returned, which makes the response much lighter; their number stays in `totalPublishedArticles`. Returned by default.';
     public const DEFAULT_URI_TEMPLATE = '/sections{._format}';
     /**
      * @var int
