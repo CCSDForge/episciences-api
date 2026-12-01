@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
+use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\Pagination\Pagination;
 use App\AppConstants;
@@ -73,8 +74,10 @@ class PaperFullListingTest extends TestCase
             // the page is bounded by the default page size, whatever the number of identifiers
             'more than 30 identifiers' => [['full' => 'true', 'docid' => array_map('strval', range(1, 40))]],
             'pagination enabled' => [['full' => 'true', 'pagination' => 'true']],
-            // left to the validation of the pagination
-            'itemsPerPage that is not an integer' => [['full' => 'true', 'itemsPerPage' => 'abc']],
+            // page size as read by the pagination: (int) of the value
+            'itemsPerPage of 30.0' => [['full' => 'true', 'itemsPerPage' => '30.0']],
+            'itemsPerPage that is not a number (empty page)' => [['full' => 'true', 'itemsPerPage' => 'abc']],
+            // rejected by the validation of the pagination (422)
             'itemsPerPage sent as a list' => [['full' => 'true', 'itemsPerPage' => ['50']]],
         ];
     }
@@ -97,6 +100,11 @@ class PaperFullListingTest extends TestCase
         return [
             'itemsPerPage above 30' => [['full' => 'true', 'itemsPerPage' => '31'], 'itemsPerPage cannot exceed 30'],
             'itemsPerPage above 30 with identifiers' => [['full' => 'true', 'itemsPerPage' => '50', 'docid' => ['1']], 'itemsPerPage cannot exceed 30'],
+            // read as an integer by the pagination
+            'itemsPerPage as a decimal' => [['full' => 'true', 'itemsPerPage' => '100.0'], 'itemsPerPage cannot exceed 30'],
+            'itemsPerPage in exponent notation' => [['full' => 'true', 'itemsPerPage' => '1e2'], 'itemsPerPage cannot exceed 30'],
+            'itemsPerPage with a sign' => [['full' => 'true', 'itemsPerPage' => '+50'], 'itemsPerPage cannot exceed 30'],
+            'itemsPerPage above the maximum of the API' => [['full' => 'true', 'itemsPerPage' => '5000'], 'itemsPerPage cannot exceed 30'],
             'pagination disabled' => [['full' => 'true', 'pagination' => 'false', 'itemsPerPage' => '10'], 'pagination cannot be disabled'],
         ];
     }
@@ -111,5 +119,15 @@ class PaperFullListingTest extends TestCase
         $this->expectExceptionMessage($message);
 
         $this->paperFullListing->validate(new GetCollection(), $filters);
+    }
+
+    /**
+     * A negative page size is rejected by the pagination (400, InvalidPaginationSubscriber).
+     */
+    public function testLeavesANegativeItemsPerPageToThePagination(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->paperFullListing->validate(new GetCollection(), ['full' => 'true', 'itemsPerPage' => '-1']);
     }
 }

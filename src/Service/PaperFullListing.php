@@ -57,12 +57,11 @@ final readonly class PaperFullListing
             throw new BadRequestHttpException(sprintf('With %s=true, the pagination cannot be disabled: at most %d papers are returned per page.', self::PARAM, self::MAX_ITEMS));
         }
 
-        $itemsPerPageParameter = $this->pagination->getOptions()['items_per_page_parameter_name'] ?? 'itemsPerPage';
-        $itemsPerPage = $filters[$itemsPerPageParameter] ?? null;
+        // The page size the list is read with, whatever the format of itemsPerPage (e.g. `100.0`): the default
+        // page size (MAX_ITEMS) without it. A negative value is rejected by the pagination itself (400).
+        if ($this->pagination->getLimit($operation, ['filters' => $filters]) > self::MAX_ITEMS) {
+            $itemsPerPageParameter = $this->pagination->getOptions()['items_per_page_parameter_name'] ?? 'itemsPerPage';
 
-        // Without itemsPerPage, the default page size (MAX_ITEMS); a list or a value that is not an integer
-        // is left to the validation of the pagination
-        if (is_string($itemsPerPage) && filter_var($itemsPerPage, FILTER_VALIDATE_INT) !== false && (int)$itemsPerPage > self::MAX_ITEMS) {
             throw new BadRequestHttpException(sprintf('With %s=true, %s cannot exceed %d.', self::PARAM, $itemsPerPageParameter, self::MAX_ITEMS));
         }
     }
