@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # Unreleased
 
 ### Added
+- `GET /api/papers/?full=true`: each paper also holds `document` (title, abstract, authors...), as `GET /api/papers/{docid}`, so that a list no longer needs one request per paper. At most 30 papers per page, the default page size: `itemsPerPage` above 30 or `pagination=false` return a 400. The properties restricted to the managers of the paper stay restricted (#157).
 - `GET /api/papers/` (JSON-LD): `hydra:range.counts` gives the number of papers of each publication year and type of the facets (0 for a value without paper). The count of each facet follows the filter of the other one, as the list of papers: the years are counted among the requested `type[]`, the types in the requested `year[]` (except with `only_accepted`, whose list ignores the years). The lists `publicationYears` and `types` are unchanged (#156).
 - OpenAPI: `hydra:range` of `GET /api/papers/` is documented (publication years, types and their counts, computed on the public papers whoever the user) (#156).
 

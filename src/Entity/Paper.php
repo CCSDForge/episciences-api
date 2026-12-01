@@ -18,6 +18,7 @@ use ApiPlatform\OpenApi\Model\Parameter;
 use App\AppConstants;
 use App\OpenApi\OpenApiFactory;
 use App\Repository\PapersRepository;
+use App\Service\PaperFullListing;
 use DateTime;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -26,6 +27,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
+use Symfony\Component\Validator\Constraints\Choice;
 
 
 #[ORM\Table(name: self::TABLE)]
@@ -69,6 +71,8 @@ use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
                     new Parameter(name: 'only_accepted', in: 'query', description: 'If true, only accepted documents will be returned.', schema: QueryParameters::BOOLEAN),
                     new Parameter(name: 'type[]', in: 'query', description: 'Paper type(s)', schema: QueryParameters::STRINGS),
                     new Parameter(name: 'year[]', in: 'query', description: 'Publication year(s)', schema: QueryParameters::INTEGERS),
+                    // Documentation of the full parameter (validated by the QueryParameter below, rules in PaperFullListing)
+                    new Parameter(name: PaperFullListing::PARAM, in: 'query', description: 'If true, each paper also holds `document` (title, abstract, authors...), as `GET /api/papers/{docid}`, for at most 30 papers per page (the default page size): `itemsPerPage` above 30 or `pagination=false` return a 400.', schema: QueryParameters::BOOLEAN),
                 ],
             ),
             normalizationContext: [
@@ -77,6 +81,8 @@ use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
             parameters: [
                 // Validates the scope parameter, documented with the other parameters of the operation
                 self::SCOPE_PARAM => new QueryParameter(schema: self::SCOPE_SCHEMA),
+                // Validates the full parameter (a single boolean), documented with the other parameters of the operation
+                PaperFullListing::PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: ['true', 'false', '1', '0'])]),
             ],
         ),
     ],
