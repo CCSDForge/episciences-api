@@ -71,6 +71,11 @@ services:
         decorates: 'api_platform.serializer.context_builder'
         arguments: ['@App\Serializer\PaperFullListingContextBuilder.inner']
 
+    # GET /api/sections/{sid}?papers=false, GET /api/sections?papers=false: the papers are not serialized
+    App\Serializer\SectionPapersContextBuilder:
+        decorates: 'api_platform.serializer.context_builder'
+        arguments: ['@App\Serializer\SectionPapersContextBuilder.inner']
+
     'App\Serializer\Normalizer\ApiItemNormalizer': # JSON-LD format
         decorates: 'api_platform.jsonld.normalizer.item'
 
