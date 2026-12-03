@@ -8,7 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ## Unreleased
 ### Fixed
-- Plain JSON format (`Accept: application/json`): the volumes and sections now hold `committee` and `totalPublishedArticles`, and the items get the same additions as in JSON-LD (the item normalizer of the application also handles this format).
 ### Added
 ### Changed
 ### Deprecated
@@ -28,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collections requested without pagination and truncated: `hydra:totalItems` (JSON-LD) now gives the total number of items, as `X-Total-Count`, instead of the number of items returned (at most 1000), still without pagination links. `GET /api/browse/authors/?pagination=false` now gets the total number of authors from Solr, so these headers and `hydra:totalItems` are also correct there; with a `search` filter, Solr gives no total: a truncated list is flagged without it (#204).
 - `GET /api/journals/boards/{code}`: `itemsPerPage` above the maximum is lowered to 1000, as documented (#204).
 - `GET /api/papers/`: the facets (`hydra:range`: publication years and types) are computed on the requested section (`sid`) and volume (`vid`, one or several), and on the journal given by `rvid` without `rvcode` (they were computed on all the journals); also when no paper matches the other filters. The requested `year[]` and `type[]` are still ignored, so that choosing a value does not hide the other ones. An empty `type[]` value is now ignored by the list of papers, as by the counts, instead of returning no paper (#156).
+- Plain JSON format (`Accept: application/json`): the volumes and sections now hold `committee` and `totalPublishedArticles`, and the items get the same additions as in JSON-LD (the item normalizer of the application also handles this format) (#158).
 
 ## v1.4.0 - 2026-11-25
 

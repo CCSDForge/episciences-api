@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Wiring;
 use App\Entity\Section;
 use App\Serializer\Normalizer\ApiItemNormalizer;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Component\Serializer\Serializer;
 
@@ -35,7 +36,7 @@ class ItemNormalizerFormatsWiringTest extends KernelTestCase
     }
 
     /**
-     * @param NormalizerInterface[] $normalizers
+     * @param array<NormalizerInterface|DenormalizerInterface> $normalizers
      */
     private function firstSupporting(array $normalizers, object $object, string $format): ?object
     {
