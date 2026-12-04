@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!--
 ## Unreleased
 ### Fixed
-- OpenAPI: the volumes and sections document `committee` and `totalPublishedArticles` in every format, not only in JSON-LD; the papers of `GET /api/papers/` document `document` (with `full=true`); the properties whose schema is declared by hand (e.g. the translated titles and descriptions) keep their description; the settings of the sections have their own schema.
+- OpenAPI: the volumes and sections document `committee` and `totalPublishedArticles` in every format, not only in JSON-LD; the papers of `GET /api/papers/` document `document` (with `full=true`); the properties whose schema is declared by hand (e.g. the translated titles and descriptions) keep their description; the settings of the sections have their own schema; `rvcode` of `GET /api/sections` is documented as on the other collections.
 ### Added
 ### Changed
 ### Deprecated
