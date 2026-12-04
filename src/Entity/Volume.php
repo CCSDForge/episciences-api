@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\AppConstants;
@@ -20,6 +21,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Validator\Constraints\Choice;
 
 
 #[ORM\Table(name: self::TABLE)]
@@ -35,12 +37,16 @@ use Symfony\Component\Serializer\Attribute\Groups;
                 description: 'Retrieve a single volume (with its titles, metadata and sorted papers) by replacing {vid} with the volume identifier. The volume is displayed only if the journal allows it.',
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // to check whether the journal allows empty volumes to be displayed
+                    new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
 
             ),
 
             normalizationContext: [
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['volume']['item']['read'][0]],
+            ],
+            parameters: [
+                self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
 
 
@@ -59,12 +65,16 @@ use Symfony\Component\Serializer\Attribute\Groups;
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING),
                     new Parameter(name: 'year[]', in: 'query', description: 'Year(s) of the volume', schema: QueryParameters::INTEGERS),
                     new Parameter(name: 'type[]', in: 'query', description: 'Volume type(s): special_issue, proceedings', schema: QueryParameters::STRINGS),
+                    new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
 
             ),
             order: ['position' => AppConstants::ORDER_ASC, 'rvid' => AppConstants::ORDER_DESC, 'vid' => AppConstants::ORDER_DESC],
             normalizationContext: [
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['volume']['collection']['read'][0]],
+            ],
+            parameters: [
+                self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
         ),
 
