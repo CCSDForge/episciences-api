@@ -38,7 +38,7 @@ class OpenApiNormalizerTest extends TestCase
         $this->assertSame(['Paper', 'Volume'], array_keys($openApi['components']['schemas']->getArrayCopy()));
     }
 
-    public function testJsonLdOnlyPropertiesOfVolumesAndSectionsAreDocumented(): void
+    public function testComputedPropertiesOfVolumesAndSectionsAreDocumented(): void
     {
         $collectionSchema = static fn(string $member): array => [
             'type' => 'object',
@@ -57,6 +57,8 @@ class OpenApiNormalizerTest extends TestCase
                             '200' => ['content' => [
                                 'application/ld+json' => ['schema' => $collectionSchema('Volume.jsonld-read.Volumes')],
                                 'application/json' => ['schema' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Volume-read.Volumes']]],
+                                'application/xml' => ['schema' => ['$ref' => '#/components/schemas/Section.xml-read.Section']],
+                                'text/html' => ['schema' => ['$ref' => '#/components/schemas/VolumeSetting-read.Volumes']],
                             ]],
                         ],
                     ],
@@ -79,6 +81,8 @@ class OpenApiNormalizerTest extends TestCase
                         ],
                     ]),
                     'Volume-read.Volumes' => ['type' => 'object', 'properties' => ['vid' => ['type' => 'integer']]],
+                    'Section.xml-read.Section' => ['type' => 'object', 'properties' => ['sid' => ['type' => 'integer']]],
+                    'VolumeSetting-read.Volumes' => ['type' => 'object', 'properties' => ['setting' => ['type' => 'string']]],
                     'News.jsonld-read.News' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]],
                 ]),
             ],
@@ -88,7 +92,10 @@ class OpenApiNormalizerTest extends TestCase
         $schemas = $openApi['components']['schemas'];
 
         $this->assertSame(['vid', 'committee', 'totalPublishedArticles'], array_keys($schemas['Volume.jsonld-read.Volumes']['allOf'][1]['properties']));
-        $this->assertSame(['vid'], array_keys($schemas['Volume-read.Volumes']['properties']));
+        // the items get the same properties in every format (App\Serializer\Normalizer\ApiItemNormalizer)
+        $this->assertSame(['vid', 'committee', 'totalPublishedArticles'], array_keys($schemas['Volume-read.Volumes']['properties']));
+        $this->assertSame(['sid', 'committee', 'totalPublishedArticles'], array_keys($schemas['Section.xml-read.Section']['properties']));
+        $this->assertSame(['setting'], array_keys($schemas['VolumeSetting-read.Volumes']['properties']));
         $this->assertSame(['id'], array_keys($schemas['News.jsonld-read.News']['properties']));
 
         $volumesContent = $openApi['paths']['/api/volumes']['get']['responses']['200']['content'];
@@ -136,11 +143,48 @@ class OpenApiNormalizerTest extends TestCase
         $this->assertSame(['publicationYears', 'types', 'counts'], array_keys($range['properties']));
         $this->assertSame(['publicationYears', 'types'], array_keys($range['properties']['counts']['properties']));
         $this->assertArrayNotHasKey('hydra:totalPublishedArticles', $properties('/api/papers/'));
-        // the item schema of the papers is unchanged
-        $this->assertSame(['docid'], array_keys($openApi['components']['schemas']['Paper.jsonld-read.Papers']['properties']));
+        // the item schema of the papers only gets `document` (with `full=true`), not the facets
+        $this->assertSame(['docid', 'document'], array_keys($openApi['components']['schemas']['Paper.jsonld-read.Papers']['properties']));
 
         $this->assertArrayNotHasKey('hydra:range', $properties('/api/volumes'));
         $this->assertArrayHasKey('hydra:totalPublishedArticles', $properties('/api/volumes'));
+    }
+
+    /**
+     * `document` (with `full=true`) is documented on the papers of the list, in every format, not on the paper itself
+     */
+    public function testTheDocumentOfThePapersOfTheListIsDocumented(): void
+    {
+        $ref = static fn(string $schema): array => ['schema' => ['$ref' => '#/components/schemas/' . $schema]];
+
+        $decorated = $this->createStub(NormalizerInterface::class);
+        $decorated->method('normalize')->willReturn([
+            'paths' => [
+                '/api/papers/' => ['get' => ['responses' => ['200' => ['content' => [
+                    'application/ld+json' => $ref('Paper.jsonld-read.Papers'),
+                    'application/json' => $ref('Paper-read.Papers'),
+                ]]]]],
+                '/api/papers/{docid}' => ['get' => ['responses' => ['200' => ['content' => [
+                    'application/json' => $ref('Paper-read.Paper'),
+                ]]]]],
+            ],
+            'components' => [
+                'schemas' => new \ArrayObject([
+                    'Paper.jsonld-read.Papers' => ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer']]],
+                    'Paper-read.Papers' => ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer']]],
+                    'Paper-read.Paper' => ['type' => 'object', 'properties' => ['paperid' => ['type' => 'integer']]],
+                ]),
+            ],
+        ]);
+
+        $schemas = (new OpenApiNormalizer($decorated))->normalize(new \stdClass())['components']['schemas'];
+
+        foreach (['Paper.jsonld-read.Papers', 'Paper-read.Papers'] as $name) {
+            $this->assertSame(['docid', 'document'], array_keys($schemas[$name]['properties']), $name);
+            $this->assertStringContainsString('full=true', $schemas[$name]['properties']['document']['description']);
+        }
+
+        $this->assertSame(['paperid'], array_keys($schemas['Paper-read.Paper']['properties']));
     }
 
     /**

@@ -263,7 +263,7 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
     }
 
     /**
-     * @return Collection<int, VolumeSetting>
+     * @return Collection<int, SectionSetting>
      */
     public function getSettings(): Collection
     {

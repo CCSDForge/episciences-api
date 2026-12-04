@@ -7,8 +7,9 @@ namespace App\OpenApi;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
- * - Documents the properties added to the JSON-LD output by the custom serializer normalizers
- *   (volumes and sections, facets of the papers).
+ * - Documents the properties added to the output by the custom serializer normalizers: to the volumes and sections
+ *   in every format, to their JSON-LD collections and to the JSON-LD collection of the papers (facets).
+ * - Documents `document`, returned in the list of papers with `full=true`.
  * - Removes component schemas that are not referenced, directly or transitively, by any path
  *   (e.g. schemas generated for operations whose responses are documented manually).
  */
@@ -21,8 +22,11 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
     /** JSON-LD schemas of the volumes and sections */
     private const string VOLUME_SECTION_JSONLD_SCHEMA = '/^(Volume|Section)\.jsonld-/';
 
-    /** Added to each volume and section by App\Serializer\Normalizer\ApiItemNormalizer */
-    private const array VOLUME_SECTION_JSONLD_PROPERTIES = [
+    /** Schemas of the volumes and sections, in every format (e.g. "Volume-read.Volume", "Section.xml-read.Sections") */
+    private const string VOLUME_SECTION_SCHEMA = '/^(Volume|Section)(\.[a-z]+)?-/';
+
+    /** Added to each volume and section, in every format, by App\Serializer\Normalizer\ApiItemNormalizer */
+    private const array VOLUME_SECTION_PROPERTIES = [
         'committee' => [
             'type' => 'array',
             'items' => [
@@ -48,6 +52,23 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
 
     /** JSON-LD schemas of the papers */
     private const string PAPER_JSONLD_SCHEMA = '/^Paper\.jsonld-/';
+
+    /** Schemas of the papers of the list, in every format (e.g. "Paper-read.Papers", "Paper.jsonld-read.Papers") */
+    private const string PAPER_LIST_SCHEMA = '/^Paper(\.[a-z]+)?-read\.Papers$/';
+
+    /** Added to each paper of the list with `full=true` by App\Serializer\PaperFullListingContextBuilder */
+    private const array PAPER_LIST_PROPERTIES = [
+        'document' => [
+            ...OpenApiSchemas::OBJECT,
+            'description' => 'Document metadata of the paper (title, abstract, authors, files...), as in `GET /api/papers/{docid}`: only with `full=true`.',
+        ],
+    ];
+
+    /** The properties added to the schemas of the items, by pattern of their name */
+    private const array ITEM_PROPERTIES = [
+        self::VOLUME_SECTION_SCHEMA => self::VOLUME_SECTION_PROPERTIES,
+        self::PAPER_LIST_SCHEMA => self::PAPER_LIST_PROPERTIES,
+    ];
 
     /** Number of papers of each value of a facet (the value is the key) */
     private const array FACET_COUNTS = [
@@ -110,7 +131,7 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
     {
         $openApi = $this->decorated->normalize($data, $format, $context);
 
-        return is_array($openApi) ? $this->removeUnusedSchemas($this->addJsonLdOnlyProperties($openApi)) : $openApi;
+        return is_array($openApi) ? $this->removeUnusedSchemas($this->addComputedProperties($openApi)) : $openApi;
     }
 
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
@@ -128,11 +149,13 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
      *
      * @return array<string, mixed>
      */
-    private function addJsonLdOnlyProperties(array $openApi): array
+    private function addComputedProperties(array $openApi): array
     {
         foreach ($openApi['components']['schemas'] ?? [] as $name => $schema) {
-            if (preg_match(self::VOLUME_SECTION_JSONLD_SCHEMA, (string) $name)) {
-                $openApi['components']['schemas'][$name] = $this->addProperties($schema, self::VOLUME_SECTION_JSONLD_PROPERTIES);
+            foreach (self::ITEM_PROPERTIES as $pattern => $properties) {
+                if (preg_match($pattern, (string) $name)) {
+                    $openApi['components']['schemas'][$name] = $this->addProperties($schema, $properties);
+                }
             }
         }
 
