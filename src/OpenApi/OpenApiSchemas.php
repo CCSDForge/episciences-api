@@ -28,6 +28,43 @@ final class OpenApiSchemas
     public const array NULLABLE_OBJECT = ['type' => ['object', 'array', 'null'], 'maxItems' => 0];
 
     /**
+     * Document of a paper: the JSON built by Episciences (gpl) and stored as is. Only its first levels are described,
+     * the other keys are left open: the content is defined by Episciences and varies between the papers.
+     */
+    public const array PAPER_DOCUMENT = [
+        'type' => 'object',
+        'required' => ['database', 'journal'],
+        'properties' => [
+            'database' => [
+                'type' => 'object',
+                'description' => 'Data of the paper in Episciences',
+                'properties' => [
+                    'current' => [
+                        'type' => 'object',
+                        'description' => 'The requested version: status, dates, journal, volume, section, repository, files, identifiers, metrics...',
+                    ],
+                    'first_version_item_number' => ['type' => 'integer', 'description' => 'Document identifier (docid) of the first version'],
+                    'latest_version_item_number' => ['type' => 'integer', 'description' => 'Document identifier (docid) of the latest version'],
+                    'previous_versions' => [
+                        'type' => ['array', 'null'],
+                        'items' => ['type' => 'object'],
+                        'description' => 'The previous versions, null without any',
+                    ],
+                ],
+            ],
+            'journal' => [
+                'type' => 'object',
+                'description' => 'Bibliographic metadata, close to the Crossref deposit',
+                'properties' => [
+                    'journal_metadata' => ['type' => 'object', 'description' => 'The journal: title, ISSN, language'],
+                    'journal_issue' => ['type' => 'object', 'description' => 'The issue (volume, number, publication date); absent when the paper is in no volume'],
+                    'journal_article' => ['type' => 'object', 'description' => 'The article: titles, contributors, abstract, keywords, dates, DOI, references...'],
+                ],
+            ],
+        ],
+    ];
+
+    /**
      * Assignments of the users to a paper (editors, reviewers...), by uid: a JSON object, or an empty array
      * without assignment
      */

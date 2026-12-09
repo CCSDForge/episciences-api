@@ -346,7 +346,7 @@ class Paper implements UserOwnedInterface
             AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
         ]
     )]
-    #[ApiProperty(description: 'Document metadata of the paper (title, abstract, authors, files...)', schema: OpenApiSchemas::OBJECT)]
+    #[ApiProperty(description: 'Document metadata of the paper (title, abstract, authors, files...)', schema: OpenApiSchemas::PAPER_DOCUMENT)]
     private array $document;
     #[ORM\Column(name: 'CONCEPT_IDENTIFIER', type: \Doctrine\DBAL\Types\Types::STRING, length: 500, nullable: true, options: ['comment' => 'This identifier represents all versions'])]
     private ?string $conceptIdentifier = null;
