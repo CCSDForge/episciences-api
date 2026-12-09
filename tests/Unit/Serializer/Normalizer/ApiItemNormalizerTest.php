@@ -2,6 +2,8 @@
 
 namespace App\Tests\Unit\Serializer\Normalizer;
 
+use App\Entity\Paper;
+use App\Entity\PaperConflicts;
 use App\Entity\Section;
 use App\Repository\PaperConflictsRepository;
 use App\Resource\Statistic;
@@ -11,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
+use Symfony\Component\Serializer\SerializerInterface;
 
 class ApiItemNormalizerTest extends TestCase
 {
@@ -67,6 +70,90 @@ class ApiItemNormalizerTest extends TestCase
         $section->setTotalPublishedArticles(12);
 
         $this->assertSame(12, $this->normalizeSection($section)['totalPublishedArticles']);
+    }
+
+    /**
+     * Without conflict, the conflicts are an empty list, in every format: the empty collection is not normalized
+     * (in JSON-LD it would be a collection of the current operation)
+     */
+    public function testAPaperWithoutConflictHasAnEmptyListOfConflicts(): void
+    {
+        $serializer = $this->conflictsSerializer();
+
+        $this->assertSame([], $this->normalizeConflicts([], $serializer)['conflicts']);
+        $this->assertSame(0, $serializer->calls);
+    }
+
+    public function testTheConflictsOfAPaperAreNormalized(): void
+    {
+        $conflict = new PaperConflicts();
+        $conflict->setAnswer('no');
+        $conflict->setBy(7);
+
+        $serializer = $this->conflictsSerializer();
+
+        // grouped by answer by Paper::getConflicts()
+        $this->assertSame(['normalized' => ['no']], $this->normalizeConflicts([$conflict], $serializer)['conflicts']);
+        $this->assertSame(1, $serializer->calls);
+    }
+
+    /**
+     * A serializer giving the keys of the normalized collection, and counting its calls
+     */
+    private function conflictsSerializer(): SerializerInterface&NormalizerInterface
+    {
+        return new class implements SerializerInterface, NormalizerInterface {
+            public int $calls = 0;
+
+            public function serialize(mixed $data, string $format, array $context = []): string
+            {
+                return '';
+            }
+
+            public function deserialize(mixed $data, string $type, string $format, array $context = []): mixed
+            {
+                return null;
+            }
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function normalize(mixed $data, ?string $format = null, array $context = []): array
+            {
+                ++$this->calls;
+
+                return ['normalized' => array_keys($data->toArray())];
+            }
+
+            public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
+            {
+                return true;
+            }
+
+            public function getSupportedTypes(?string $format): array
+            {
+                return ['*' => true];
+            }
+        };
+    }
+
+    /**
+     * @param list<PaperConflicts> $conflicts
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeConflicts(array $conflicts, SerializerInterface $serializer): array
+    {
+        $decorated = $this->createStub(NormalizerInterface::class);
+        $decorated->method('normalize')->willReturn(['paperid' => 5, 'conflicts' => ['@type' => 'hydra:Collection']]);
+
+        $repository = $this->createStub(PaperConflictsRepository::class);
+        $repository->method('findByPaperId')->willReturn($conflicts);
+
+        $normalizer = new ApiItemNormalizer($decorated, $this->createStub(EntityManagerInterface::class), $repository);
+        $normalizer->setSerializer($serializer);
+
+        return $normalizer->normalize(new Paper()->setPaperid(5), 'jsonld');
     }
 
     /**
