@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  *   in every format, to their JSON-LD collections and to the JSON-LD collection of the papers (facets).
  * - Documents the properties of the paper (`document`, and the confidential ones according to the role) returned in
  *   the list of papers with `full=true`: those of the schema of the paper missing from the schema of the list.
+ * - Documents the JSON-LD objects returned as blank nodes (without `@id`): the outputs that are not API resources
+ *   (e.g. "Review.DashboardOutput.jsonld-…", see ApiObjectNormalizer) and the statistics (see ApiItemNormalizer).
  * - Removes component schemas that are not referenced, directly or transitively, by any path
  *   (e.g. schemas generated for operations whose responses are documented manually).
  */
@@ -50,6 +52,17 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
     private const array VOLUME_SECTION_JSONLD_COLLECTION_PROPERTIES = [
         'hydra:totalPublishedArticles' => ['type' => ['integer', 'null']],
     ];
+
+    /**
+     * JSON-LD schemas of the objects returned as blank nodes: the outputs that are not API resources, named
+     * "<resource>.<output class>.jsonld-…" (their generated IRI is removed), and the statistics
+     */
+    private const string BLANK_NODE_JSONLD_SCHEMA = '/^(\w+\.\w+|Statistic)\.jsonld-/';
+
+    private const string HYDRA_ITEM_SCHEMA_REF = self::SCHEMA_REF_PREFIX . 'HydraItemBaseSchema';
+
+    /** Hydra item without the required `@id` (provided by API Platform for the objects without identifier) */
+    private const string HYDRA_ITEM_WITHOUT_ID = 'HydraItemBaseSchemaWithoutId';
 
     /** JSON-LD schemas of the papers */
     private const string PAPER_JSONLD_SCHEMA = '/^Paper\.jsonld-/';
@@ -158,6 +171,10 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
                 }
             }
 
+            if (preg_match(self::BLANK_NODE_JSONLD_SCHEMA, (string) $name)) {
+                $openApi = $this->withoutRequiredId($openApi, (string) $name);
+            }
+
             if (preg_match(self::PAPER_LIST_SCHEMA, (string) $name, $matches)) {
                 $itemSchema = $openApi['components']['schemas']['Paper' . ($matches[1] ?? '') . self::PAPER_ITEM_SCHEMA_SUFFIX] ?? null;
                 $properties = $itemSchema === null ? [] : $this->fullListingProperties($itemSchema, $schema);
@@ -185,6 +202,42 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
                 );
             }
         }
+
+        return $openApi;
+    }
+
+    /**
+     * Makes the schema extend the Hydra item without the required `@id` instead of the Hydra item
+     *
+     * @param array<string, mixed> $openApi
+     *
+     * @return array<string, mixed>
+     */
+    private function withoutRequiredId(array $openApi, string $name): array
+    {
+        $schemas = $openApi['components']['schemas'];
+        $allOf = $schemas[$name]['allOf'] ?? null;
+
+        if (!is_array($allOf) || ($allOf[0]['$ref'] ?? null) !== self::HYDRA_ITEM_SCHEMA_REF) {
+            return $openApi;
+        }
+
+        if (!isset($schemas[self::HYDRA_ITEM_WITHOUT_ID]) && isset($schemas['HydraItemBaseSchema'])) {
+            $withoutId = $schemas['HydraItemBaseSchema'];
+            $withoutId = $withoutId instanceof \ArrayObject ? $withoutId->getArrayCopy() : $withoutId;
+            $withoutId['required'] = array_values(array_diff($withoutId['required'] ?? [], ['@id']));
+            $schemas[self::HYDRA_ITEM_WITHOUT_ID] = $withoutId;
+        }
+
+        if (!isset($schemas[self::HYDRA_ITEM_WITHOUT_ID])) {
+            return $openApi;
+        }
+
+        $schema = $schemas[$name];
+        $allOf[0] = ['$ref' => self::SCHEMA_REF_PREFIX . self::HYDRA_ITEM_WITHOUT_ID];
+        $schema['allOf'] = $allOf;
+        $schemas[$name] = $schema;
+        $openApi['components']['schemas'] = $schemas;
 
         return $openApi;
     }

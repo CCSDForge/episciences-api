@@ -253,6 +253,45 @@ class OpenApiNormalizerTest extends TestCase
         }
     }
 
+    /**
+     * The outputs that are not API resources and the statistics are blank nodes: `@id` is not required
+     */
+    public function testBlankNodesDoNotRequireAnId(): void
+    {
+        $item = static fn(string $base): array => ['allOf' => [
+            ['$ref' => '#/components/schemas/' . $base],
+            ['type' => 'object', 'properties' => ['name' => ['type' => 'string']]],
+        ]];
+        $names = ['Review.DashboardOutput.jsonld-read.stats.Review', 'Statistic.jsonld-read.Statistic', 'Review.jsonld-read.Review', 'Review.DashboardOutput-read.stats.Review'];
+
+        $decorated = $this->createStub(NormalizerInterface::class);
+        $decorated->method('normalize')->willReturn([
+            'paths' => ['/api/stats' => ['get' => ['responses' => ['200' => ['content' => array_combine(
+                ['a/ld', 'b/ld', 'c/ld', 'd/json'],
+                array_map(static fn(string $name): array => ['schema' => ['$ref' => '#/components/schemas/' . $name]], $names)
+            )]]]]],
+            'components' => [
+                'schemas' => new \ArrayObject([
+                    'HydraItemBaseSchema' => ['type' => 'object', 'required' => ['@id', '@type']],
+                    $names[0] => $item('HydraItemBaseSchema'),
+                    $names[1] => $item('HydraItemBaseSchema'),
+                    $names[2] => $item('HydraItemBaseSchema'),
+                    $names[3] => ['type' => 'object', 'properties' => ['name' => ['type' => 'string']]],
+                ]),
+            ],
+        ]);
+
+        $schemas = (new OpenApiNormalizer($decorated))->normalize(new \stdClass())['components']['schemas'];
+
+        $this->assertSame(['type' => 'object', 'required' => ['@type']], $schemas['HydraItemBaseSchemaWithoutId']);
+        $this->assertSame('#/components/schemas/HydraItemBaseSchemaWithoutId', $schemas[$names[0]]['allOf'][0]['$ref']);
+        $this->assertSame('#/components/schemas/HydraItemBaseSchemaWithoutId', $schemas[$names[1]]['allOf'][0]['$ref']);
+        // a resource keeps its IRI; the other formats have no Hydra item
+        $this->assertSame('#/components/schemas/HydraItemBaseSchema', $schemas[$names[2]]['allOf'][0]['$ref']);
+        $this->assertSame(['type' => 'object', 'properties' => ['name' => ['type' => 'string']]], $schemas[$names[3]]);
+        $this->assertSame(['name'], array_keys($schemas[$names[0]]['allOf'][1]['properties']));
+    }
+
     public function testDocumentWithoutSchemasIsUnchanged(): void
     {
         $document = ['paths' => [], 'components' => []];

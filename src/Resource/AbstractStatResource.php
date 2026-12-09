@@ -10,6 +10,9 @@ use Symfony\Component\Serializer\Attribute\Groups;
 
 abstract class AbstractStatResource implements \Stringable
 {
+    /** Description of the value, documented by each subclass with the schema of its value */
+    public const string VALUE_DESCRIPTION = 'Computed value of the statistic';
+
 
     public function __construct(
 
@@ -33,7 +36,7 @@ abstract class AbstractStatResource implements \Stringable
         private string $name = '',
 
         #[Groups([AppConstants::APP_CONST['normalizationContext']['groups']['review']['item']['read'][0]])]
-        #[ApiProperty(description: 'Computed value of the statistic: a number or the detailed breakdown (see each statistic for its schema)')]
+        // documented by each subclass (class-level ApiProperty): an ApiProperty here would hide theirs
         private        $value = null,
 
         #[Groups([AppConstants::APP_CONST['normalizationContext']['groups']['review']['item']['read'][0]])]
