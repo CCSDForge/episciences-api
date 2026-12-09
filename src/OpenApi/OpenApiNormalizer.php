@@ -9,7 +9,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * - Documents the properties added to the output by the custom serializer normalizers: to the volumes and sections
  *   in every format, to their JSON-LD collections and to the JSON-LD collection of the papers (facets).
- * - Documents `document`, returned in the list of papers with `full=true`.
+ * - Documents the properties of the paper (`document`, and the confidential ones according to the role) returned in
+ *   the list of papers with `full=true`: those of the schema of the paper missing from the schema of the list.
  * - Removes component schemas that are not referenced, directly or transitively, by any path
  *   (e.g. schemas generated for operations whose responses are documented manually).
  */
@@ -53,21 +54,20 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
     /** JSON-LD schemas of the papers */
     private const string PAPER_JSONLD_SCHEMA = '/^Paper\.jsonld-/';
 
-    /** Schemas of the papers of the list, in every format (e.g. "Paper-read.Papers", "Paper.jsonld-read.Papers") */
+    /**
+     * Schemas of the papers of the list, in every format (e.g. "Paper-read.Papers", "Paper.jsonld-read.Papers"),
+     * and the suffix of the schema of the paper in the same format ("Paper-read.Paper")
+     */
     private const string PAPER_LIST_SCHEMA = '/^Paper(\.[a-z]+)?-read\.Papers$/';
 
-    /** Added to each paper of the list with `full=true` by App\Serializer\PaperFullListingContextBuilder */
-    private const array PAPER_LIST_PROPERTIES = [
-        'document' => [
-            ...OpenApiSchemas::OBJECT,
-            'description' => 'Document metadata of the paper (title, abstract, authors, files...), as in `GET /api/papers/{docid}`: only with `full=true`.',
-        ],
-    ];
+    private const string PAPER_ITEM_SCHEMA_SUFFIX = '-read.Paper';
+
+    /** Added to the description of the properties of the paper that the list only returns with `full=true` */
+    public const string FULL_LISTING_NOTE = 'In the list of papers, only returned with `full=true`.';
 
     /** The properties added to the schemas of the items, by pattern of their name */
     private const array ITEM_PROPERTIES = [
         self::VOLUME_SECTION_SCHEMA => self::VOLUME_SECTION_PROPERTIES,
-        self::PAPER_LIST_SCHEMA => self::PAPER_LIST_PROPERTIES,
     ];
 
     /** Number of papers of each value of a facet (the value is the key) */
@@ -157,6 +157,15 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
                     $openApi['components']['schemas'][$name] = $this->addProperties($schema, $properties);
                 }
             }
+
+            if (preg_match(self::PAPER_LIST_SCHEMA, (string) $name, $matches)) {
+                $itemSchema = $openApi['components']['schemas']['Paper' . ($matches[1] ?? '') . self::PAPER_ITEM_SCHEMA_SUFFIX] ?? null;
+                $properties = $itemSchema === null ? [] : $this->fullListingProperties($itemSchema, $schema);
+
+                if ($properties !== []) {
+                    $openApi['components']['schemas'][$name] = $this->addProperties($schema, $properties);
+                }
+            }
         }
 
         foreach ($openApi['paths'] ?? [] as $path => $pathItem) {
@@ -178,6 +187,51 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
         }
 
         return $openApi;
+    }
+
+    /**
+     * The properties of the paper missing from the paper of the list, returned with `full=true`, noted as such
+     *
+     * @param array<string, mixed>|\ArrayObject<string, mixed> $itemSchema
+     * @param array<string, mixed>|\ArrayObject<string, mixed> $listSchema
+     *
+     * @return array<string, mixed>
+     */
+    private function fullListingProperties(array|\ArrayObject $itemSchema, array|\ArrayObject $listSchema): array
+    {
+        $listed = $this->properties($listSchema);
+        $properties = [];
+
+        foreach ($this->properties($itemSchema) as $property => $definition) {
+            if (array_key_exists($property, $listed) || !(is_array($definition) || $definition instanceof \ArrayObject)) {
+                continue;
+            }
+
+            $definition = $definition instanceof \ArrayObject ? $definition->getArrayCopy() : $definition;
+            $definition['description'] = OpenApiSchemas::appendSentence($definition['description'] ?? null, self::FULL_LISTING_NOTE);
+            $properties[(string) $property] = $definition;
+        }
+
+        return $properties;
+    }
+
+    /**
+     * The properties of an object schema, or of the parts of an "allOf" schema
+     *
+     * @param array<string, mixed>|\ArrayObject<string, mixed> $schema
+     *
+     * @return array<array-key, mixed>
+     */
+    private function properties(array|\ArrayObject $schema): array
+    {
+        $properties = [];
+
+        foreach ([$schema, ...($schema['allOf'] ?? [])] as $part) {
+            $partProperties = $part['properties'] ?? [];
+            $properties = [...$properties, ...($partProperties instanceof \ArrayObject ? $partProperties->getArrayCopy() : $partProperties)];
+        }
+
+        return $properties;
     }
 
     /**

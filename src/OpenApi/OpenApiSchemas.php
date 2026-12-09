@@ -27,6 +27,41 @@ final class OpenApiSchemas
 
     public const array NULLABLE_OBJECT = ['type' => ['object', 'array', 'null'], 'maxItems' => 0];
 
+    /**
+     * Assignments of the users to a paper (editors, reviewers...), by uid: a JSON object, or an empty array
+     * without assignment
+     */
+    public const array ASSIGNMENTS_BY_UID = [
+        'type' => ['object', 'array'],
+        'maxItems' => 0,
+        'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'object']],
+    ];
+
+    /** Conflicts of interest of a paper, by answer ("yes" or "no"), then by uid of the user who answered */
+    public const array CONFLICTS_BY_ANSWER = [
+        'type' => ['object', 'array'],
+        'maxItems' => 0,
+        'properties' => [
+            'yes' => self::CONFLICTS_BY_UID,
+            'no' => self::CONFLICTS_BY_UID,
+        ],
+        'additionalProperties' => false,
+    ];
+
+    private const array CONFLICTS_BY_UID = [
+        'type' => 'object',
+        'additionalProperties' => [
+            'type' => 'object',
+            'properties' => [
+                'paperId' => ['type' => 'integer'],
+                'by' => ['type' => 'integer'],
+                'answer' => ['type' => 'string', 'enum' => ['yes', 'no']],
+                'message' => ['type' => ['string', 'null']],
+                'date' => ['type' => 'string', 'format' => 'date-time'],
+            ],
+        ],
+    ];
+
     /** Free-form value of a statistic: a number, or the details of the statistic (the number comes first for the example) */
     public const array STAT_VALUE = ['type' => ['number', 'object', 'array', 'null']];
 
@@ -42,4 +77,18 @@ final class OpenApiSchemas
 
     /** IRI of a related resource */
     public const array NULLABLE_IRI = ['type' => ['string', 'null'], 'format' => 'iri-reference', 'example' => '/api/users/1'];
+
+    /**
+     * Appends a sentence to a description, ending the description with a period when it has no final punctuation
+     */
+    public static function appendSentence(mixed $description, string $sentence): string
+    {
+        $description = is_string($description) ? rtrim($description) : '';
+
+        if ($description === '') {
+            return $sentence;
+        }
+
+        return (preg_match('/[.!?:]$/', $description) ? $description : $description . '.') . ' ' . $sentence;
+    }
 }

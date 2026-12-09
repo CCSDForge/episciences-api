@@ -143,19 +143,26 @@ class OpenApiNormalizerTest extends TestCase
         $this->assertSame(['publicationYears', 'types', 'counts'], array_keys($range['properties']));
         $this->assertSame(['publicationYears', 'types'], array_keys($range['properties']['counts']['properties']));
         $this->assertArrayNotHasKey('hydra:totalPublishedArticles', $properties('/api/papers/'));
-        // the item schema of the papers only gets `document` (with `full=true`), not the facets
-        $this->assertSame(['docid', 'document'], array_keys($openApi['components']['schemas']['Paper.jsonld-read.Papers']['properties']));
+        // the item schema of the papers is unchanged (without schema of the paper, nothing is added for `full=true`)
+        $this->assertSame(['docid'], array_keys($openApi['components']['schemas']['Paper.jsonld-read.Papers']['properties']));
 
         $this->assertArrayNotHasKey('hydra:range', $properties('/api/volumes'));
         $this->assertArrayHasKey('hydra:totalPublishedArticles', $properties('/api/volumes'));
     }
 
     /**
-     * `document` (with `full=true`) is documented on the papers of the list, in every format, not on the paper itself
+     * The properties of the paper missing from the papers of the list (`document`, the confidential ones) are
+     * documented on the list, in every format, as returned with `full=true`; the paper itself is unchanged
      */
-    public function testTheDocumentOfThePapersOfTheListIsDocumented(): void
+    public function testThePropertiesOfThePaperReturnedWithFullAreDocumentedOnTheList(): void
     {
         $ref = static fn(string $schema): array => ['schema' => ['$ref' => '#/components/schemas/' . $schema]];
+        $itemProperties = static fn(): array => [
+            'paperid' => ['type' => 'integer', 'description' => 'Paper'],
+            'document' => ['type' => 'object', 'description' => 'Metadata'],
+            'editors' => new \ArrayObject(['type' => 'object', 'description' => 'Editors. Confidential field.']),
+            'user' => ['$ref' => '#/components/schemas/User-read.Paper'],
+        ];
 
         $decorated = $this->createStub(NormalizerInterface::class);
         $decorated->method('normalize')->willReturn([
@@ -163,28 +170,51 @@ class OpenApiNormalizerTest extends TestCase
                 '/api/papers/' => ['get' => ['responses' => ['200' => ['content' => [
                     'application/ld+json' => $ref('Paper.jsonld-read.Papers'),
                     'application/json' => $ref('Paper-read.Papers'),
+                    'application/xml' => $ref('Paper.xml-read.Papers'),
                 ]]]]],
                 '/api/papers/{docid}' => ['get' => ['responses' => ['200' => ['content' => [
+                    'application/ld+json' => $ref('Paper.jsonld-read.Paper'),
                     'application/json' => $ref('Paper-read.Paper'),
                 ]]]]],
             ],
             'components' => [
                 'schemas' => new \ArrayObject([
-                    'Paper.jsonld-read.Papers' => ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer']]],
-                    'Paper-read.Papers' => ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer']]],
-                    'Paper-read.Paper' => ['type' => 'object', 'properties' => ['paperid' => ['type' => 'integer']]],
+                    'Paper.jsonld-read.Papers' => ['allOf' => [
+                        ['$ref' => '#/components/schemas/HydraItemBaseSchema'],
+                        ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer'], 'paperid' => ['type' => 'integer']]],
+                    ]],
+                    'Paper-read.Papers' => ['type' => 'object', 'properties' => new \ArrayObject(['docid' => ['type' => 'integer'], 'paperid' => ['type' => 'integer']])],
+                    // without schema of the paper in this format: unchanged
+                    'Paper.xml-read.Papers' => ['type' => 'object', 'properties' => ['docid' => ['type' => 'integer']]],
+                    'Paper.jsonld-read.Paper' => ['allOf' => [
+                        ['$ref' => '#/components/schemas/HydraItemBaseSchema'],
+                        ['type' => 'object', 'properties' => $itemProperties()],
+                    ]],
+                    'Paper-read.Paper' => ['type' => 'object', 'properties' => $itemProperties()],
+                    'HydraItemBaseSchema' => ['type' => 'object'],
+                    'User-read.Paper' => ['type' => 'object'],
                 ]),
             ],
         ]);
 
         $schemas = (new OpenApiNormalizer($decorated))->normalize(new \stdClass())['components']['schemas'];
+        $note = OpenApiNormalizer::FULL_LISTING_NOTE;
 
-        foreach (['Paper.jsonld-read.Papers', 'Paper-read.Papers'] as $name) {
-            $this->assertSame(['docid', 'document'], array_keys($schemas[$name]['properties']), $name);
-            $this->assertStringContainsString('full=true', $schemas[$name]['properties']['document']['description']);
+        foreach (['Paper.jsonld-read.Papers' => $schemas['Paper.jsonld-read.Papers']['allOf'][1], 'Paper-read.Papers' => $schemas['Paper-read.Papers']] as $name => $schema) {
+            $properties = $schema['properties'];
+            // the properties of the list are kept as they are (paperid is not noted)
+            $this->assertSame(['docid', 'paperid', 'document', 'editors', 'user'], array_keys($properties), $name);
+            $this->assertArrayNotHasKey('description', $properties['paperid'], $name);
+            $this->assertSame('Metadata. ' . $note, $properties['document']['description'], $name);
+            $this->assertSame('Editors. Confidential field. ' . $note, $properties['editors']['description'], $name);
+            $this->assertSame(['$ref' => '#/components/schemas/User-read.Paper', 'description' => $note], $properties['user'], $name);
         }
 
-        $this->assertSame(['paperid'], array_keys($schemas['Paper-read.Paper']['properties']));
+        $this->assertSame(['docid'], array_keys($schemas['Paper.xml-read.Papers']['properties']));
+        $this->assertSame(['paperid', 'document', 'editors', 'user'], array_keys($schemas['Paper-read.Paper']['properties']));
+        $this->assertSame('Metadata', $schemas['Paper-read.Paper']['properties']['document']['description']);
+        // still referenced through the list
+        $this->assertArrayHasKey('User-read.Paper', $schemas);
     }
 
     /**
