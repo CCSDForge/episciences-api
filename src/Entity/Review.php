@@ -535,7 +535,7 @@ class Review
     #[ORM\OneToMany(mappedBy: 'review', targetEntity: Paper::class)]
     private Collection $papers;
 
-    #[ORM\OneToMany(mappedBy: 'review', targetEntity: ReviewSetting::class, fetch: "EAGER")]
+    #[ORM\OneToMany(mappedBy: 'review', targetEntity: ReviewSetting::class)]
     private Collection $settings;
 
     #[ORM\ManyToMany(targetEntity: IndexingDatabase::class, mappedBy: 'reviews')]
