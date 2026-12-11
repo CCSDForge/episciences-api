@@ -48,6 +48,16 @@ services:
         decoration_priority: 1001
         arguments: ['@App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory.inner']
 
+    # Inside the cache (priority -10), as in API Platform 5.0: declared with priority -50 in 4.4, this factory runs
+    # outside the cache, on every call (once per item normalized in JSON-LD, to get its @type)
+    api_platform.doctrine.orm.metadata.resource.metadata_collection_factory:
+        class: ApiPlatform\Doctrine\Orm\Metadata\Resource\DoctrineOrmResourceCollectionMetadataFactory
+        decorates: 'api_platform.metadata.resource.metadata_collection_factory'
+        decoration_priority: -5
+        arguments: ['@doctrine', '@.inner']
+        autoconfigure: false
+        autowire: false
+
     # Between the JSON schema factory of API Platform (priority 10) and the cache (priority -10)
     App\Metadata\DescribedSchemaPropertyMetadataFactory:
         decorates: 'api_platform.metadata.property.metadata_factory'

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Papers: the raw metadata of the repository (`RECORD` column), never returned by the API, is no longer loaded with the papers. Responses are unchanged.
+- JSON-LD responses are faster on large collections: the metadata of the resources are read from the cache instead of being computed again for each item (e.g. `GET /api/papers/?pagination=false`, 1000 papers: about half the time). Responses are unchanged.
 
 ## v1.4.0 - 2026-11-25
 
