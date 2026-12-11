@@ -336,8 +336,6 @@ class Paper implements UserOwnedInterface
     private int $repoid;
 
 
-    #[ORM\Column(name: 'RECORD', type: \Doctrine\DBAL\Types\Types::TEXT, length: 65535, nullable: false)]
-    private string $record;
     #[ORM\Column(name: 'DOCUMENT', type: \Doctrine\DBAL\Types\Types::JSON, nullable: false)]
     //#[groups(self::PAPERS_GROUPS)]
 
@@ -598,19 +596,6 @@ class Paper implements UserOwnedInterface
     public function setRepoid(int $repoid): self
     {
         $this->repoid = $repoid;
-
-        return $this;
-    }
-
-    public function getRecord(): ?string
-    {
-
-        return $this->record;
-    }
-
-    public function setRecord(string $record): self
-    {
-        $this->record = $record;
 
         return $this;
     }
