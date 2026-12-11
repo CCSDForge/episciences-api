@@ -28,8 +28,8 @@ class StatValueSchemaTest extends TestCase
     {
         yield 'acceptance delay' => [SubmissionAcceptanceDelayOutput::class, OpenApiSchemas::STAT_DELAY];
         yield 'publication delay' => [SubmissionPublicationDelayOutput::class, OpenApiSchemas::STAT_DELAY];
-        yield 'submissions' => [SubmissionOutput::class, OpenApiSchemas::STAT_VALUE];
-        yield 'users' => [UsersStatsOutput::class, OpenApiSchemas::STAT_VALUE];
+        yield 'submissions' => [SubmissionOutput::class, OpenApiSchemas::STAT_COUNT];
+        yield 'users' => [UsersStatsOutput::class, OpenApiSchemas::STAT_COUNT];
         yield 'dashboard' => [DashboardOutput::class, null];
     }
 

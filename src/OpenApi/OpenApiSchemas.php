@@ -102,6 +102,9 @@ final class OpenApiSchemas
     /** Free-form value of a statistic: a number, or the details of the statistic (the number comes first for the example) */
     public const array STAT_VALUE = ['type' => ['number', 'object', 'array', 'null']];
 
+    /** Count of a statistic (its breakdown, when requested, is in `details`) */
+    public const array STAT_COUNT = ['type' => ['integer', 'null']];
+
     /** Delay between two steps of the editorial process */
     public const array STAT_DELAY = [
         'type' => 'object',
