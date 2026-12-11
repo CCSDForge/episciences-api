@@ -292,6 +292,30 @@ class OpenApiNormalizerTest extends TestCase
         $this->assertSame(['name'], array_keys($schemas[$names[0]]['allOf'][1]['properties']));
     }
 
+    /**
+     * A blank node that does not extend the Hydra item, or a document without the Hydra item, is left as is
+     */
+    public function testBlankNodesWithoutHydraItemAreUnchanged(): void
+    {
+        $name = 'Statistic.jsonld-read.Statistic';
+        $notExtending = ['type' => 'object', 'properties' => ['name' => ['type' => 'string']]];
+        $extending = ['allOf' => [['$ref' => '#/components/schemas/HydraItemBaseSchema'], $notExtending]];
+
+        foreach ([$notExtending, $extending] as $schema) {
+            $decorated = $this->createStub(NormalizerInterface::class);
+            $decorated->method('normalize')->willReturn([
+                'paths' => ['/api/stats' => ['get' => ['responses' => ['200' => ['content' => [
+                    'application/ld+json' => ['schema' => ['$ref' => '#/components/schemas/' . $name]],
+                ]]]]]],
+                'components' => ['schemas' => new \ArrayObject([$name => $schema])],
+            ]);
+
+            $schemas = (new OpenApiNormalizer($decorated))->normalize(new \stdClass())['components']['schemas'];
+
+            $this->assertSame([$name => $schema], $schemas->getArrayCopy());
+        }
+    }
+
     public function testDocumentWithoutSchemasIsUnchanged(): void
     {
         $document = ['paths' => [], 'components' => []];
