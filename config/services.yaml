@@ -48,6 +48,12 @@ services:
         decoration_priority: 1001
         arguments: ['@App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory.inner']
 
+    # Between the JSON schema factory of API Platform (priority 10) and the cache (priority -10)
+    App\Metadata\DescribedSchemaPropertyMetadataFactory:
+        decorates: 'api_platform.metadata.property.metadata_factory'
+        decoration_priority: 5
+        arguments: ['@App\Metadata\DescribedSchemaPropertyMetadataFactory.inner']
+
     App\OpenApi\OpenApiNormalizer:
         decorates: 'api_platform.openapi.normalizer.legacy'
         arguments: ['@App\OpenApi\OpenApiNormalizer.inner']

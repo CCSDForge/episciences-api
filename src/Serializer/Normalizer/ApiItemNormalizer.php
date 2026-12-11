@@ -50,7 +50,12 @@ class ApiItemNormalizer implements NormalizerInterface, SerializerAwareInterface
             $object->getConflicts()->isEmpty()
         ) {
             $object->setConflicts($this->paperConflictsRepository->findByPaperId($object->getPaperid()));
-            $data['conflicts'] = $this->serializer->normalize($object->getConflicts(), $format, $context);
+            // Without conflict, an empty list: the empty collection would be normalized as a collection of the
+            // current operation in JSON-LD (hydra:Collection, with the facets of the list of papers). The conflicts
+            // are nested in the paper: normalized as such, by answer then by uid, and not as a collection either
+            $data['conflicts'] = $object->getConflicts()->isEmpty()
+                ? []
+                : $this->serializer->normalize($object->getConflicts(), $format, ['api_sub_level' => true] + $context);
         }
 
         if (

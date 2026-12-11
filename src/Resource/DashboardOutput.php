@@ -7,7 +7,7 @@ namespace App\Resource;
 use ApiPlatform\Metadata\ApiProperty;
 use App\OpenApi\OpenApiSchemas;
 
-#[ApiProperty(property: 'value', schema: [
+#[ApiProperty(property: 'value', description: self::VALUE_DESCRIPTION . ': the indicators of the dashboard', schema: [
     'type' => 'object',
     'properties' => [
         'nbImportedPublished' => ['type' => 'integer'],

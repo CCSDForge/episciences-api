@@ -346,7 +346,7 @@ class Paper implements UserOwnedInterface
             AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
         ]
     )]
-    #[ApiProperty(description: 'Document metadata of the paper (title, abstract, authors, files...)', schema: OpenApiSchemas::OBJECT)]
+    #[ApiProperty(description: 'Document metadata of the paper (title, abstract, authors, files...)', schema: OpenApiSchemas::PAPER_DOCUMENT)]
     private array $document;
     #[ORM\Column(name: 'CONCEPT_IDENTIFIER', type: \Doctrine\DBAL\Types\Types::STRING, length: 500, nullable: true, options: ['comment' => 'This identifier represents all versions'])]
     private ?string $conceptIdentifier = null;
@@ -411,30 +411,24 @@ class Paper implements UserOwnedInterface
     #[groups([
         AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
     ])]
-    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Editors assigned to the paper')]
+    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Editors assigned to the paper: the history of the assignments of each editor, by uid', schema: OpenApiSchemas::ASSIGNMENTS_BY_UID)]
     private array $editors = [];
 
     #[groups([
         AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
     ])]
-    #[ApiProperty(security: "is_granted('papers_manage', object)", schema: [
-        // keyed by uid or "tmp_<id>": a JSON object, or an empty array without reviewers
-        'type' => ['object', 'array'],
-        'maxItems' => 0,
-        'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'object']],
-        // an explicit schema replaces the description of the property
-        'description' => self::REVIEWERS_DESCRIPTION,
-    ], description: self::REVIEWERS_DESCRIPTION)]
+    // keyed by uid or "tmp_<id>"
+    #[ApiProperty(security: "is_granted('papers_manage', object)", description: self::REVIEWERS_DESCRIPTION, schema: OpenApiSchemas::ASSIGNMENTS_BY_UID)]
     private array $reviewers = [];
     #[groups([
         AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
     ])]
-    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Copy editors assigned to the paper')]
+    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Copy editors assigned to the paper: the history of the assignments of each copy editor, by uid', schema: OpenApiSchemas::ASSIGNMENTS_BY_UID)]
     private array $copyEditors = [];
     #[groups([
         AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
     ])]
-    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Co-authors of the paper')]
+    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Co-authors of the paper: the history of the assignments of each co-author, by uid', schema: OpenApiSchemas::ASSIGNMENTS_BY_UID)]
     private array $coAuthors = [];
 
     #[groups(
@@ -442,7 +436,7 @@ class Paper implements UserOwnedInterface
             AppConstants::APP_CONST['normalizationContext']['groups']['papers']['item']['read'][0],
         ]
     )]
-    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Conflicts of interest reported for the paper')]
+    #[ApiProperty(security: "is_granted('papers_manage', object)", description: 'Conflicts of interest reported for the paper, by answer ("yes" or "no"), then by uid of the user who answered', schema: OpenApiSchemas::CONFLICTS_BY_ANSWER)]
     private ?Collection $conflicts = null;
 
     private bool $conflictsLoaded = false;

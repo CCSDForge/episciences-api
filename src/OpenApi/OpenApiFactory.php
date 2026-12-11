@@ -456,11 +456,7 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
                 }
 
                 $definition = self::copyNode($definition);
-                $current = isset($definition['description']) && \is_string($definition['description'])
-                    ? rtrim($definition['description'], ' ')
-                    : '';
-
-                $definition['description'] = $current !== '' ? $current . ' ' . $note : $note;
+                $definition['description'] = OpenApiSchemas::appendSentence($definition['description'] ?? null, $note);
                 $properties[$property] = $definition;
             }
 

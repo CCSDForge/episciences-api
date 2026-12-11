@@ -55,18 +55,7 @@ use App\OpenApi\QueryParameters;
                 summary: 'Sections list',
                 description: 'List the sections of the journals, optionally filtered by journal code (rvcode).',
                 parameters: [
-                    new Parameter(
-                        name: 'rvcode',
-                        in: 'query',
-                        description: QueryParameters::JOURNAL_CODE_DESCRIPTION,
-                        required: false,
-                        deprecated: false,
-                        allowEmptyValue: false,
-                        schema: [
-                            'type' => 'string',
-                        ],
-                        explode: false,
-                    ),
+                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING),
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
 
@@ -263,7 +252,7 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
     }
 
     /**
-     * @return Collection<int, VolumeSetting>
+     * @return Collection<int, SectionSetting>
      */
     public function getSettings(): Collection
     {
