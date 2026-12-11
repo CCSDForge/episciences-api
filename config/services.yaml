@@ -49,7 +49,9 @@ services:
         arguments: ['@App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory.inner']
 
     # Inside the cache (priority -10), as in API Platform 5.0: declared with priority -50 in 4.4, this factory runs
-    # outside the cache, on every call (once per item normalized in JSON-LD, to get its @type)
+    # outside the cache, on every call (once per item normalized in JSON-LD, to get its @type).
+    # Full copy of the API Platform definition (doctrine_orm.php): check it against each api-platform/core update,
+    # remove it when migrating to API Platform 5
     api_platform.doctrine.orm.metadata.resource.metadata_collection_factory:
         class: ApiPlatform\Doctrine\Orm\Metadata\Resource\DoctrineOrmResourceCollectionMetadataFactory
         decorates: 'api_platform.metadata.resource.metadata_collection_factory'
