@@ -95,6 +95,9 @@ class ApiItemNormalizerTest extends TestCase
         // grouped by answer by Paper::getConflicts()
         $this->assertSame(['normalized' => ['no']], $this->normalizeConflicts([$conflict], $serializer)['conflicts']);
         $this->assertSame(1, $serializer->calls);
+        // nested in the paper, not normalized as a collection of the current operation
+        $this->assertTrue($serializer->context['api_sub_level'] ?? false);
+        $this->assertSame(Paper::class, $serializer->context['resource_class'] ?? null);
     }
 
     /**
@@ -104,6 +107,9 @@ class ApiItemNormalizerTest extends TestCase
     {
         return new class implements SerializerInterface, NormalizerInterface {
             public int $calls = 0;
+
+            /** @var array<string, mixed> */
+            public array $context = [];
 
             public function serialize(mixed $data, string $format, array $context = []): string
             {
@@ -121,6 +127,7 @@ class ApiItemNormalizerTest extends TestCase
             public function normalize(mixed $data, ?string $format = null, array $context = []): array
             {
                 ++$this->calls;
+                $this->context = $context;
 
                 return ['normalized' => array_keys($data->toArray())];
             }
@@ -153,7 +160,7 @@ class ApiItemNormalizerTest extends TestCase
         $normalizer = new ApiItemNormalizer($decorated, $this->createStub(EntityManagerInterface::class), $repository);
         $normalizer->setSerializer($serializer);
 
-        return $normalizer->normalize(new Paper()->setPaperid(5), 'jsonld');
+        return $normalizer->normalize(new Paper()->setPaperid(5), 'jsonld', ['resource_class' => Paper::class]);
     }
 
     /**
