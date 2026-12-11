@@ -21,14 +21,15 @@ use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
  * collection itself, and the papers fetch-joined in another collection (e.g. sections).
  *
  * Without this, every paper row is fully hydrated including the heavy scalar
- * columns RECORD (TEXT) and DOCUMENT (JSON, decoded to PHP arrays), which made
+ * column DOCUMENT (JSON, decoded to PHP arrays), which made
  * /api/papers/?pagination=false exhaust the PHP memory limit (500).
+ * GET /api/papers/?full=true adds DOCUMENT through the groups of the request.
  *
  * The field list is derived from the serializer metadata, so a field added to
- * the collection groups is loaded without touching this class. Fields that are
- * not loaded stay uninitialized on the hydrated objects: do not read them while
- * handling the collection. RECORD belongs to no group: it is never loaded, even
- * with GET /api/papers/?full=true (which only adds DOCUMENT).
+ * the collection groups is loaded without touching this class. The hydrated
+ * objects are lazy: reading a property that is not loaded (mapped or not)
+ * reloads the whole paper with one query per paper, so do not read one while
+ * handling the collection.
  *
  * Applied after API Platform's EagerLoadingExtension (priority -18), which adds the fetch joins.
  */

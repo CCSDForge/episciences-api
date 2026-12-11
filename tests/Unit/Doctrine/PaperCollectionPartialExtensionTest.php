@@ -53,12 +53,11 @@ class PaperCollectionPartialExtensionTest extends TestCase
         $fields = $this->getPartialFields($queryBuilder, 'o');
 
         $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status'], $fields);
-        $this->assertNotContains('record', $fields);
         $this->assertNotContains('document', $fields);
     }
 
     /**
-     * GET /api/papers/?full=true: the groups of the request (serializer context) add DOCUMENT, never RECORD.
+     * GET /api/papers/?full=true: the groups of the request (serializer context) add DOCUMENT.
      */
     public function testCollectionLoadsTheFieldsOfTheGroupsOfTheRequest(): void
     {
@@ -75,7 +74,6 @@ class PaperCollectionPartialExtensionTest extends TestCase
         $fields = $this->getPartialFields($queryBuilder, 'o');
 
         $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status', 'document'], $fields);
-        $this->assertNotContains('record', $fields);
     }
 
     public function testPapersFetchJoinedInAnotherCollectionLoadOnlySerializedFields(): void

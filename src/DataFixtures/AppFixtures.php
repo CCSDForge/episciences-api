@@ -56,7 +56,7 @@ class AppFixtures extends Fixture
             ->setStatus(7)
             ->setIdentifier('hal-00001858')
             ->setRepoid(1)
-            ->setRecord('record')->setWhen(new \DateTime())->setSubmissionDate(new \DateTime());
+            ->setWhen(new \DateTime())->setSubmissionDate(new \DateTime());
 
         $manager->persist($user);
         //$manager->persist($paper);

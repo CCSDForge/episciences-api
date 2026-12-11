@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/papers/{docid}` (JSON-LD): a paper without conflict of interest returns an empty list of `conflicts`, as in JSON, instead of a collection; the conflicts of a paper, when returned, are keyed by answer then by uid, as documented.
 - OpenAPI: the volumes and sections document `committee` and `totalPublishedArticles` in every format, not only in JSON-LD; the papers of `GET /api/papers/` document the properties returned with `full=true` (`document` and, according to the role, the confidential ones); `editors`, `copyEditors`, `coAuthors` and `conflicts` of the papers are documented as returned (objects keyed by uid, by answer for the conflicts); a period separates a description from its confidentiality note; the properties whose schema is declared by hand (e.g. the translated titles and descriptions) keep their description; the settings of the sections have their own schema; `rvcode` of `GET /api/sections` is documented as on the other collections; in JSON-LD, the objects returned without `@id` (statistics, outputs of the stats, browse, search and boards) no longer document it as required; the `value` of each statistic of `GET /api/journals/stats/*` is documented with its own schema (e.g. the delays and the dashboard; a number of submissions or users, their breakdown being in `details`); the `document` of the papers (item, and list with `full=true`) describes its first levels (`database`, `journal`).
 
+### Changed
+- Papers: the raw metadata of the repository (`RECORD` column), never returned by the API, is no longer loaded with the papers. Responses are unchanged.
+
 ## v1.4.0 - 2026-11-25
 
 ### Added
