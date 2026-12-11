@@ -763,16 +763,29 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
 
     /**
      * The query parameter with a description when it has none: journal code, search filter (QueryParameters::FILTER_DESCRIPTIONS)
-     * or date filter (`property[comparison]`)
+     * or date filter (`property[comparison]`). The description API Platform gives to a QueryParameter declared
+     * without one (`<ShortName> <property>`, e.g. `Paper rvid`) counts as none.
      */
     private function withDefaultDescription(Parameter $parameter): Parameter
     {
-        if ($parameter->getIn() !== 'query' || $parameter->getDescription() !== '') {
+        $name = $parameter->getName();
+        $property = str_ends_with($name, '[]') ? substr($name, 0, -2) : $name;
+        $filteredProperty = preg_replace('/\[\w+]$/', '', $property);
+
+        if ($parameter->getIn() !== 'query') {
             return $parameter;
         }
 
-        $name = $parameter->getName();
-        $property = str_ends_with($name, '[]') ? substr($name, 0, -2) : $name;
+        if ($parameter->getDescription() !== '') {
+            if (!$this->isGeneratedDescription($parameter->getDescription(), $filteredProperty)) {
+                return $parameter;
+            }
+
+            // a filter of identifiers: its values are integers (the QueryParameter has no schema, the filter casts them)
+            if (in_array($property, QueryParameters::INTEGER_FILTERS, true) && ($parameter->getSchema()['type'] ?? null) === 'array') {
+                $parameter = $parameter->withSchema(['type' => 'array', 'items' => QueryParameters::INTEGER]);
+            }
+        }
 
         if (in_array($property, self::JOURNAL_CODE_PARAMETERS, true)) {
             return $parameter->withDescription(QueryParameters::JOURNAL_CODE_DESCRIPTION);
@@ -787,6 +800,14 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
         }
 
         return $parameter;
+    }
+
+    /**
+     * Whether the description is the one API Platform gives to a QueryParameter declared without one: `<ShortName> <property>`
+     */
+    private function isGeneratedDescription(string $description, string $property): bool
+    {
+        return preg_match('/^[A-Z]\w* (.+)$/', $description, $matches) === 1 && $matches[1] === $property;
     }
 
     /**

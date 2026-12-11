@@ -46,6 +46,9 @@ final class QueryParameters
         'userRoles.rvid' => 'Journal identifier: the users having a role in this journal',
     ];
 
+    /** Filters of identifiers declared as QueryParameter without schema, documented with integer values */
+    public const array INTEGER_FILTERS = ['rvid', 'paperid', 'docid', 'vid', 'sid', 'repoid', 'status', 'uid', 'userRoles.rvid'];
+
     /** Comparisons of the date filters (`property[comparison]`) */
     public const array DATE_COMPARISONS = [
         'before' => 'on or before',
