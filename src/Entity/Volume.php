@@ -3,8 +3,7 @@
 namespace App\Entity;
 
 use App\OpenApi\OpenApiSchemas;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -28,9 +27,9 @@ use Symfony\Component\Validator\Constraints\Choice;
 #[ORM\Index(columns: ['RVID'], name: 'FK_CONFID_idx')]
 #[ORM\Entity(repositoryClass: VolumeRepository::class)]
 #[ApiResource(
-    uriTemplate: '/volumes/{vid}',
     operations: [
         new Get(
+            uriTemplate: '/volumes/{vid}',
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular volume',
@@ -51,11 +50,8 @@ use Symfony\Component\Validator\Constraints\Choice;
 
 
         ),
-    ], provider: VolumeStateProvider::class
-)]
-#[ApiResource(
-    operations: [
         new GetCollection(
+            uriTemplate: self::DEFAULT_URI_TEMPLATE,
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Volumes list',
@@ -77,10 +73,12 @@ use Symfony\Component\Validator\Constraints\Choice;
                 self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
         ),
-
-    ], provider: VolumeStateProvider::class
+    ],
+    provider: VolumeStateProvider::class,
+    parameters: [
+        'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
+    ],
 )]
-#[ApiFilter(SearchFilter::class, properties: ['vid' => 'exact'])]
 class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
 {
     public const TABLE = 'VOLUME';
