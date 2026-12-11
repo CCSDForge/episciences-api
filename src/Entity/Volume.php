@@ -70,14 +70,13 @@ use Symfony\Component\Validator\Constraints\Choice;
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['volume']['collection']['read'][0]],
             ],
             parameters: [
+                // Filter of the collection only (declared on the resource, it would also filter the items)
+                'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
                 self::PAPERS_PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
             ],
         ),
     ],
     provider: VolumeStateProvider::class,
-    parameters: [
-        'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
-    ],
 )]
 class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
 {

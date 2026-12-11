@@ -10,6 +10,8 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\Validator\Constraints\Type;
+use App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\AppConstants;
@@ -37,7 +39,16 @@ use Symfony\Component\Serializer\Annotation\Groups;
             order: ['date_creation' => AppConstants::ORDER_DESC],
             normalizationContext: [
                 'groups' => ['read:News:Collection']
-            ]
+            ],
+            parameters: [
+                // A single journal code: a list is rejected with a 422, as the other parameters of a single value
+                'rvcode' => new QueryParameter(
+                    filter: new ExactFilter(),
+                    property: 'rvcode',
+                    constraints: [new Type('string')],
+                    extraProperties: [SingleValueQueryParametersResourceMetadataCollectionFactory::SINGLE_VALUE => true],
+                ),
+            ],
         ),
         new Get(
             uriTemplate: '/news/{id}',
@@ -49,10 +60,6 @@ use Symfony\Component\Serializer\Annotation\Groups;
                 'groups' => ['read:News']
             ],
         ),
-    ],
-    parameters: [
-        'rvcode' => new QueryParameter(filter: new ExactFilter(), property: 'rvcode'),
-        'news_code' => new QueryParameter(filter: new ExactFilter(), property: 'news_code'),
     ],
 )]
 

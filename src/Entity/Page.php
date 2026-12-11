@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\Validator\Constraints\Type;
+use App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\Repository\PageRepository;
@@ -49,7 +51,17 @@ use Symfony\Component\Serializer\Attribute\Groups;
             normalizationContext: [
                 'groups' => ['read:Pages']
             ],
-
+            parameters: [
+                'uid' => new QueryParameter(filter: new ExactFilter(), property: 'uid'),
+                // A single journal code: a list is rejected with a 422, as the other parameters of a single value
+                'rvcode' => new QueryParameter(
+                    filter: new ExactFilter(),
+                    property: 'rvcode',
+                    constraints: [new Type('string')],
+                    extraProperties: [SingleValueQueryParametersResourceMetadataCollectionFactory::SINGLE_VALUE => true],
+                ),
+                'page_code' => new QueryParameter(filter: new ExactFilter(), property: 'page_code'),
+            ],
         ),
         new Get(
             openapi: new OpenApiOperation(
@@ -62,11 +74,6 @@ use Symfony\Component\Serializer\Attribute\Groups;
             ],
         ),
 
-    ],
-    parameters: [
-        'uid' => new QueryParameter(filter: new ExactFilter(), property: 'uid'),
-        'rvcode' => new QueryParameter(filter: new ExactFilter(), property: 'rvcode'),
-        'page_code' => new QueryParameter(filter: new ExactFilter(), property: 'page_code'),
     ],
 )]
 

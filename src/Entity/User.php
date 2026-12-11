@@ -74,6 +74,9 @@ use App\OpenApi\OpenApiSchemas;
                 'groups' => [AppConstants::APP_CONST['normalizationContext']['groups']['user']['collection']['read'][0]]
             ],
             security: "is_granted('ROLE_SECRETARY')",
+            parameters: [
+                self::USERS_REVIEW_ID_FILTER => new QueryParameter(filter: new ExactFilter(), property: self::USERS_REVIEW_ID_FILTER),
+            ],
         ),
         new Get(
             uriTemplate: '/me',
@@ -140,9 +143,6 @@ use App\OpenApi\OpenApiSchemas;
 
 
     order: ['uid' => 'DESC'],
-    parameters: [
-        'userRoles.rvid' => new QueryParameter(filter: new ExactFilter(), property: self::USERS_REVIEW_ID_FILTER),
-    ],
 
 
 )]

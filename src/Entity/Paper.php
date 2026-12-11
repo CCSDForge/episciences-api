@@ -84,23 +84,22 @@ use Symfony\Component\Validator\Constraints\Choice;
                 self::SCOPE_PARAM => new QueryParameter(schema: self::SCOPE_SCHEMA),
                 // Validates the full parameter (a single boolean), documented with the other parameters of the operation
                 PaperFullListing::PARAM => new QueryParameter(schema: QueryParameters::BOOLEAN, constraints: [new Choice(choices: QueryParameters::BOOLEAN_VALUES)]),
+                // Filters of the collection only (declared on the resource, they would also filter the items)
+                'rvid' => new QueryParameter(filter: new ExactFilter(), property: 'rvid'),
+                'doi' => new QueryParameter(filter: new ExactFilter(), property: 'doi'),
+                'paperid' => new QueryParameter(filter: new ExactFilter(), property: 'paperid'),
+                'docid' => new QueryParameter(filter: new ExactFilter(), property: 'docid'),
+                'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
+                'sid' => new QueryParameter(filter: new ExactFilter(), property: 'sid'),
+                'repoid' => new QueryParameter(filter: new ExactFilter(), property: 'repoid'),
+                'flag' => new QueryParameter(filter: new ExactFilter(), property: 'flag'),
+                'status' => new QueryParameter(filter: new ExactFilter(), property: 'status'),
+                'submissionDate' => new QueryParameter(filter: new DateFilter(), property: 'submissionDate'),
+                'publicationDate' => new QueryParameter(filter: new DateFilter(), property: 'publicationDate'),
             ],
         ),
     ],
     order: ['rvid' => 'DESC'],
-    parameters: [
-        'rvid' => new QueryParameter(filter: new ExactFilter(), property: 'rvid'),
-        'doi' => new QueryParameter(filter: new ExactFilter(), property: 'doi'),
-        'paperid' => new QueryParameter(filter: new ExactFilter(), property: 'paperid'),
-        'docid' => new QueryParameter(filter: new ExactFilter(), property: 'docid'),
-        'vid' => new QueryParameter(filter: new ExactFilter(), property: 'vid'),
-        'sid' => new QueryParameter(filter: new ExactFilter(), property: 'sid'),
-        'repoid' => new QueryParameter(filter: new ExactFilter(), property: 'repoid'),
-        'flag' => new QueryParameter(filter: new ExactFilter(), property: 'flag'),
-        'status' => new QueryParameter(filter: new ExactFilter(), property: 'status'),
-        'submissionDate' => new QueryParameter(filter: new DateFilter(), property: 'submissionDate'),
-        'publicationDate' => new QueryParameter(filter: new DateFilter(), property: 'publicationDate'),
-    ],
 )]
 class Paper implements UserOwnedInterface
 {
