@@ -14,6 +14,9 @@ class ReviewSetting
     // todo to be implemented: new setting "allowBrowseAcceptedDocuments"
     public const ALLOW_BROWSE_ACCEPTED_ARTICLE = 'allowBrowseAcceptedDocuments';
     public const DISPLAY_EMPTY_VOLUMES = 'displayEmptyVolumes';
+    /** Restrict the editors (copy editors) to the papers they are assigned to: any value but empty or "0" */
+    public const ENCAPSULATE_EDITORS = 'encapsulateEditors';
+    public const ENCAPSULATE_COPY_EDITORS = 'encapsulateCopyEditors';
     /** Visibility of the statistics of the journal: hidden (absent, empty or "0", default), editorial secretaries ("2"), public (any other value, "1") */
     public const DISPLAY_STATISTICS = 'displayStatistics';
     public const DISPLAY_STATISTICS_PUBLIC = '1';

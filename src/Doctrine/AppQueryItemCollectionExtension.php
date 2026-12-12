@@ -12,6 +12,7 @@ use App\Entity\News;
 use App\Entity\Page;
 use App\Entity\Paper;
 use App\Entity\Review;
+use App\Entity\ReviewSetting;
 use App\Entity\Section;
 use App\Entity\User;
 use App\Entity\UserAssignment;
@@ -30,10 +31,6 @@ use Symfony\Bundle\SecurityBundle\Security;
 class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     use QueryTrait;
-
-    /** Journal settings restricting the editors (copy editors) to the papers they are assigned to */
-    private const string SETTING_ENCAPSULATE_EDITORS = 'encapsulateEditors';
-    private const string SETTING_ENCAPSULATE_COPY_EDITORS = 'encapsulateCopyEditors';
 
     /** Roles reading only the papers they are assigned to (unless they are editorial staff of every paper) */
     private const array ASSIGNED_ROLES = ['ROLE_EDITOR', 'ROLE_COPYEDITOR', 'ROLE_GUEST_EDITOR', 'ROLE_REVIEWER'];
@@ -452,8 +449,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 
     /**
      * Whether the editor (copy editor) reads every paper of the journal of the token, assigned or not:
-     * when the journal explicitly sets their encapsulation to "0", a setting never saved counting as
-     * restrictive (DefaultController::isEditorialStaffOfEveryPaper in the gpl).
+     * when the journal does not restrict them to their assigned papers (see Review::isEncapsulated()).
      */
     private function isEditorialStaffOfEveryPaper(QueryBuilder $queryBuilder, User $currentUser): bool
     {
@@ -468,8 +464,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         $journal = $queryBuilder->getEntityManager()->getRepository(Review::class)->findOneBy(['rvid' => $currentUser->getCurrentJournalID()]);
 
         return
-            ($isEditor && $journal?->getSetting(self::SETTING_ENCAPSULATE_EDITORS) === '0') ||
-            ($isCopyEditor && $journal?->getSetting(self::SETTING_ENCAPSULATE_COPY_EDITORS) === '0');
+            ($isEditor && $journal instanceof Review && !$journal->isEncapsulated(ReviewSetting::ENCAPSULATE_EDITORS)) ||
+            ($isCopyEditor && $journal instanceof Review && !$journal->isEncapsulated(ReviewSetting::ENCAPSULATE_COPY_EDITORS));
     }
 
     /**

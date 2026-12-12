@@ -747,6 +747,17 @@ class Review
     }
 
     /**
+     * Whether the journal restricts the editors (ReviewSetting::ENCAPSULATE_EDITORS) or the copy editors
+     * (ReviewSetting::ENCAPSULATE_COPY_EDITORS) to the papers they are assigned to. As in the gpl
+     * (DefaultController::isEditorialStaffOfEveryPaper), only a non-empty value other than "0" restricts them:
+     * the journals may have an empty value or no row stored for an unchecked setting.
+     */
+    public function isEncapsulated(string $setting): bool
+    {
+        return !in_array($this->getSetting($setting), [null, '', '0'], true);
+    }
+
+    /**
      * @return Collection<int, IndexingDatabase>
      */
     public function getIndexingDatabases(): Collection
