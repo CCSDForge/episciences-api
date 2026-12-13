@@ -461,7 +461,6 @@ class Review
     public const STATUS_DISABLED = 0;
     public const STATUS_ENABLED = 1;
     public const URI_TEMPLATE = '/journals/';
-    /** Access to the settings of a journal, as its settings page in Episciences: chief editors, administrators and editorial secretaries of the journal (JWT of this journal; ROLE_SECRETARY is inherited by the roles above), and the platform administrators */
     /** OpenAPI schema of the settings of a journal: a list of {setting, value} */
     public const SETTINGS_SCHEMA = [
         'type' => 'array',
@@ -473,7 +472,15 @@ class Review
             ],
         ],
     ];
-    public const SETTINGS_SECURITY = "is_granted('ROLE_EPIADMIN') or (is_granted('ROLE_SECRETARY') and user !== null and user.getCurrentJournalID() === object.getRvid())";
+    /**
+     * The roles of a token are those of its journal, ROLE_EPIADMIN included (as Episciences_Auth::isRoot() in the gpl):
+     * the confidential properties of a journal, volume or section are only returned for the journal of the token.
+     * SETTINGS_SECURITY: as the settings pages of Episciences, the EPI administrators, chief editors, administrators
+     * and editorial secretaries of the journal (ROLE_SECRETARY is inherited by the roles above);
+     * EPIADMIN_SECURITY: the EPI administrators of the journal.
+     */
+    public const SETTINGS_SECURITY = "is_granted('ROLE_SECRETARY') and user !== null and user.getCurrentJournalID() === object.getRvid()";
+    public const EPIADMIN_SECURITY = "is_granted('ROLE_EPIADMIN') and user !== null and user.getCurrentJournalID() === object.getRvid()";
     public const DASHBOARD_WITH_PAPERS_DESCRIPTION = 'Adds `papers` to the value, the papers counted by each figure, computed with the same queries as the figures: one DOCID by submission (the version it ends with) for the submissions, imported, accepted, refused and other ones; one DOCID by paper (its latest version) for the others (the delays: the papers of the average and median delays). For the administrators of the journal (JWT); the papers for which the user has declared a conflict of interest are not listed, their number by figure is in `hiddenPapers`';
     public const DASHBOARD_YEAR_DESCRIPTION = 'Year of: submission for `nbSubmissions` and `nbImported`; publication for `nbPublished` and `nbImportedPublished`; decision (acceptance, refusal) for `nbAccepted`, `nbAcceptedNotYetPublished`, `nbRefused` and `rates`; publication or acceptance for the delays; both submission and decision for `total*SubmittedSameYear`. The users are not counted by year';
 
@@ -515,20 +522,20 @@ class Review
 
     #[ORM\Column(name: 'STATUS', type: \Doctrine\DBAL\Types\Types::SMALLINT, nullable: false, options: ['unsigned' => true])]
     #[Groups(['read:Reviews'])]
-    #[ApiProperty(security: "is_granted('ROLE_EPIADMIN')", description: 'Status of the journal (enabled/disabled)')] // Property viewable and writable only by users with ROLE_ADMIN
+    #[ApiProperty(security: self::EPIADMIN_SECURITY, description: 'Status of the journal (enabled/disabled)')]
     private int $status;
 
 
     #[ORM\Column(name: 'CREATION', type: \Doctrine\DBAL\Types\Types::DATETIME_MUTABLE, nullable: false)]
     #[Groups(['read:Reviews'])]
-    #[ApiProperty(security: "is_granted('ROLE_EPIADMIN')", description: 'Date the journal was created on the platform')]
+    #[ApiProperty(security: self::EPIADMIN_SECURITY, description: 'Date the journal was created on the platform')]
     #[Context([DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
     private DateTimeInterface $creation;
 
 
     #[ORM\Column(name: 'PIWIKID', type: \Doctrine\DBAL\Types\Types::INTEGER, nullable: false, options: ['unsigned' => true])]
     #[Groups(['read:Reviews'])]
-    #[ApiProperty(security: "is_granted('ROLE_EPIADMIN')", description: 'Piwik (Matomo) analytics identifier of the journal')]
+    #[ApiProperty(security: self::EPIADMIN_SECURITY, description: 'Piwik (Matomo) analytics identifier of the journal')]
     private int $piwikid;
 
 
@@ -681,8 +688,8 @@ class Review
 
     /**
      * The settings of the journal (GET /api/journals/{code} only), as on its settings page in Episciences
-     * ("review/settings"): for its chief editors, administrators and editorial secretaries (JWT of this journal)
-     * and for the platform administrators. The DOI settings are left out: see getDoiSettings().
+     * ("review/settings"): for its EPI administrators, chief editors, administrators and editorial secretaries
+     * (JWT of this journal). The DOI settings are left out: see getDoiSettings().
      *
      * Plain arrays, not ReviewSetting objects: an embedded object would get a generated @id (/.well-known/genid/...).
      *
@@ -702,13 +709,13 @@ class Review
 
     /**
      * The DOI settings of the journal (GET /api/journals/{code} only): in Episciences, they are on a page of their own,
-     * for the platform administrators only ("doi/settings").
+     * for its EPI administrators only ("doi/settings").
      *
      * @return list<array{setting: string, value: string|null}>
      */
     #[Groups(['read:Review'])]
     #[ApiProperty(
-        security: "is_granted('ROLE_EPIADMIN')",
+        security: self::EPIADMIN_SECURITY,
         description: 'DOI settings of the journal (`setting`, raw stored `value`), as on its DOI settings page in Episciences.',
         schema: self::SETTINGS_SCHEMA
     )]
