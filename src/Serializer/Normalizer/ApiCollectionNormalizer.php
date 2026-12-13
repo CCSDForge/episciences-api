@@ -202,7 +202,7 @@ final class ApiCollectionNormalizer extends AbstractNormalizer implements Normal
 
         $id = $data['@id'] ?? null;
 
-        if ($operationClass === News::class || $operationClass === Volume::class | $operationClass === Paper::class) {
+        if ($operationClass === News::class || $operationClass === Volume::class || $operationClass === Paper::class) {
             $repo = $this->entityManager->getRepository($operationClass);
         }
 
