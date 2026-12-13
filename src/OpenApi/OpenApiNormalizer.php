@@ -41,7 +41,7 @@ final readonly class OpenApiNormalizer implements NormalizerInterface
                 ],
             ],
         ],
-        'totalPublishedArticles' => ['type' => 'integer'],
+        'totalPublishedArticles' => ['type' => 'integer', 'description' => 'Number of published papers, whatever the papers listed in `papers` (with a token, the managers of the journal also get the unpublished ones there)'],
     ];
 
     /**

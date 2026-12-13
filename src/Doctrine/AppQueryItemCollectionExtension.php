@@ -17,8 +17,8 @@ use App\Entity\Section;
 use App\Entity\User;
 use App\Entity\UserAssignment;
 use App\Entity\UserRoles;
-use App\Entity\Volume;
 use App\Exception\ResourceNotFoundException;
+use App\Repository\ReviewRepository;
 use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Doctrine\ORM\Query\Expr\Andx;
@@ -35,6 +35,12 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 
     /** Roles reading only the papers they are assigned to (unless they are editorial staff of every paper) */
     private const array ASSIGNED_ROLES = ['ROLE_EDITOR', 'ROLE_COPYEDITOR', 'ROLE_GUEST_EDITOR', 'ROLE_REVIEWER'];
+
+    /**
+     * Alias of the papers of the sections, joined by the eager loading of API Platform (EagerLoadingExtension, after
+     * this extension): a condition on it also restricts the papers loaded with the sections.
+     */
+    private const string EAGER_PAPERS_ALIAS = 'papers_a1';
 
     public function __construct(private Security $security)
     {
@@ -56,7 +62,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         $rvCode = $context['filters']['rvcode'] ?? null;
 
         if ($rvCode) {
-            $journal = $queryBuilder->getEntityManager()->getRepository(Review::class)->getJournalByIdentifier($rvCode);
+            $reviewRepository = $queryBuilder->getEntityManager()->getRepository(Review::class);
+            $journal = $reviewRepository instanceof ReviewRepository ? $reviewRepository->getJournalByIdentifier($rvCode) : null;
 
             if (!$journal) {
                 throw new ResourceNotFoundException(sprintf('Oops! not found Journal %s', $rvCode));
@@ -148,7 +155,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 
     /**
      * Access of the anonymous users and of the users connected without journal: the published papers,
-     * and the volumes (sections) holding them.
+     * and the sections holding them. The volumes are read by VolumeStateProvider, without these extensions.
      *
      * @param array<string, mixed> $context
      */
@@ -166,8 +173,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
                 $this->andWherePublished($queryBuilder, "$alias.status", $resourceClass, $this->isItem($context));
                 $this->andWherePublicationYears($queryBuilder, $alias, $context);
             }
-        } elseif ($resourceClass === Volume::class || $resourceClass === Section::class) {
-            $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
+        } elseif ($resourceClass === Section::class) {
+            $this->andWherePublished($queryBuilder, self::EAGER_PAPERS_ALIAS . '.status', $resourceClass);
         } else {
             return;
         }
@@ -197,43 +204,44 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
                 ->andWhere("ur.rvid= :userVid")->setParameter('userVid', $currentUser->getCurrentJournalID());
         } elseif ($resourceClass === Paper::class) {
             $this->privatePaperAccess($queryBuilder, $alias, $currentUser, $context);
-        } elseif ($resourceClass === Volume::class || $resourceClass === Section::class) {
-            $this->privateVolumeSectionAccess($queryBuilder, $alias, $resourceClass, $context);
+        } elseif ($resourceClass === Section::class) {
+            $this->privateSectionAccess($queryBuilder, $alias, $context);
         }
     }
 
     /**
-     * Volumes (sections) read by a connected user, as in Episciences (gpl): those of the offline mode, and,
-     * with all their papers, every volume (section) of the journal of the token for the secretaries (and the
-     * roles above, EPI administrators included), those they are assigned to as editor for the editors. The roles
-     * only apply to the journal of the token: the other journals are read as in offline mode.
+     * Sections read by a connected user, as in Episciences (gpl): those of the offline mode, and, with all their
+     * papers, every section of the journal of the token for the secretaries (and the roles above, EPI administrators
+     * included), those they are assigned to as editor for the editors. The roles only apply to the journal of the
+     * token: the other journals are read as in offline mode. The volumes follow the same rules in
+     * VolumeStateProvider (VolumeRepository), as they are read without these extensions.
      *
      * @param array<string, mixed> $context
      */
-    private function privateVolumeSectionAccess(QueryBuilder $queryBuilder, string $alias, string $resourceClass, array $context): void
+    private function privateSectionAccess(QueryBuilder $queryBuilder, string $alias, array $context): void
     {
+        $papers = self::EAGER_PAPERS_ALIAS;
         $managedJournal = ManagedJournals::managedJournal($this->security);
         $editor = $managedJournal === null ? ManagedJournals::assignableEditor($this->security) : null;
 
         if ($managedJournal !== null) {
             $queryBuilder
-                ->andWhere($queryBuilder->expr()->orX("$alias.rvid = :managedRvId", 'papers_a1.status = :published'))
+                ->andWhere($queryBuilder->expr()->orX("$alias.rvid = :managedRvId", "$papers.status = :published"))
                 ->setParameter('managedRvId', $managedJournal)
                 ->setParameter('published', Paper::STATUS_PUBLISHED);
         } elseif ($editor instanceof User) {
-            [$identifier, $item] = $resourceClass === Volume::class ? ['vid', UserAssignment::ITEM_VOLUME] : ['sid', UserAssignment::ITEM_SECTION];
             $expr = $queryBuilder->expr();
 
             $queryBuilder
                 ->andWhere($expr->orX(
-                    'papers_a1.status = :published',
-                    $expr->in("$alias.$identifier", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
+                    "$papers.status = :published",
+                    $expr->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
                 ))
                 ->setParameter('published', Paper::STATUS_PUBLISHED);
 
-            ManagedJournals::setAssignedItemsParameters($queryBuilder, $item, $editor);
+            ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_SECTION, $editor);
         } else {
-            $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
+            $this->andWherePublished($queryBuilder, "$papers.status", Section::class);
         }
 
         $this->andWhereRequestedJournal($queryBuilder, $alias, $context);
