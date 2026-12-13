@@ -22,6 +22,7 @@ use App\Repository\ReviewRepository;
 use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Doctrine\ORM\Query\Expr\Andx;
+use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -40,7 +41,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
      * Alias of the papers of the sections, joined by the eager loading of API Platform (EagerLoadingExtension, after
      * this extension): a condition on it also restricts the papers loaded with the sections.
      */
-    private const string EAGER_PAPERS_ALIAS = 'papers_a1';
+    public const string EAGER_PAPERS_ALIAS = 'papers_a1';
 
     public function __construct(private Security $security)
     {
@@ -174,7 +175,9 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
                 $this->andWherePublicationYears($queryBuilder, $alias, $context);
             }
         } elseif ($resourceClass === Section::class) {
-            $this->andWherePublished($queryBuilder, self::EAGER_PAPERS_ALIAS . '.status', $resourceClass);
+            $this->sectionAccess($queryBuilder, $alias, $context);
+
+            return;
         } else {
             return;
         }
@@ -205,46 +208,79 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         } elseif ($resourceClass === Paper::class) {
             $this->privatePaperAccess($queryBuilder, $alias, $currentUser, $context);
         } elseif ($resourceClass === Section::class) {
-            $this->privateSectionAccess($queryBuilder, $alias, $context);
+            $this->sectionAccess($queryBuilder, $alias, $context);
         }
     }
 
     /**
-     * Sections read by a connected user, as in Episciences (gpl): those of the offline mode, and, with all their
-     * papers, every section of the journal of the token for the secretaries (and the roles above, EPI administrators
-     * included), those they are assigned to as editor for the editors. The roles only apply to the journal of the
-     * token: the other journals are read as in offline mode. The volumes follow the same rules in
-     * VolumeStateProvider (VolumeRepository), as they are read without these extensions.
+     * Sections read by any user (offline or connected), as in Episciences (gpl):
+     * - a list holds the sections with at least one paper the user may read (BrowseController::sectionAction()
+     *   lists the sections with papers), each with these papers only;
+     * - an item opens every section, even without such a paper (SectionController::viewAction()), with the papers
+     *   the user may read only: this restriction is set on the join of the papers by SectionItemPapersExtension,
+     *   since a WHERE condition on the papers would also leave the section out (404).
+     * The volumes follow the same rules in VolumeStateProvider (VolumeRepository), read without these extensions.
      *
      * @param array<string, mixed> $context
      */
-    private function privateSectionAccess(QueryBuilder $queryBuilder, string $alias, array $context): void
+    private function sectionAccess(QueryBuilder $queryBuilder, string $alias, array $context): void
     {
-        $papers = self::EAGER_PAPERS_ALIAS;
-        $managedJournal = ManagedJournals::managedJournal($this->security);
-        $editor = $managedJournal === null ? ManagedJournals::assignableEditor($this->security) : null;
-
-        if ($managedJournal !== null) {
-            $queryBuilder
-                ->andWhere($queryBuilder->expr()->orX("$alias.rvid = :managedRvId", "$papers.status = :published"))
-                ->setParameter('managedRvId', $managedJournal)
-                ->setParameter('published', Paper::STATUS_PUBLISHED);
-        } elseif ($editor instanceof User) {
-            $expr = $queryBuilder->expr();
-
-            $queryBuilder
-                ->andWhere($expr->orX(
-                    "$papers.status = :published",
-                    $expr->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
-                ))
-                ->setParameter('published', Paper::STATUS_PUBLISHED);
-
-            ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_SECTION, $editor);
-        } else {
-            $this->andWherePublished($queryBuilder, "$papers.status", Section::class);
+        if (!$this->isItem($context)) {
+            // the condition on the joined papers leaves out the sections without a readable paper, and restricts the
+            // papers loaded with the others
+            $queryBuilder->andWhere(self::sectionPapersCondition($this->security, $queryBuilder, $alias));
         }
 
         $this->andWhereRequestedJournal($queryBuilder, $alias, $context);
+    }
+
+    /**
+     * Condition on the papers of the sections (alias EAGER_PAPERS_ALIAS) that the current user may read, as in
+     * Episciences (gpl): the published papers for everyone; all the papers of every section of the journal of the
+     * token for the secretaries (and the roles above, EPI administrators included); all the papers of the sections
+     * they are assigned to as editor for the editors. The roles only apply to the journal of the token: the sections
+     * of the other journals are read as in offline mode.
+     *
+     * Used as a WHERE condition for the lists (sectionAccess()) and as a join condition for the items
+     * (SectionItemPapersExtension); sets its parameters on the query.
+     */
+    public static function sectionPapersCondition(Security $security, QueryBuilder $queryBuilder, string $alias): Orx|string
+    {
+        $papers = self::EAGER_PAPERS_ALIAS;
+        $published = "$papers.status = :published";
+        $queryBuilder->setParameter('published', Paper::STATUS_PUBLISHED);
+
+        $currentUser = $security->getUser();
+
+        // offline, or connected without journal: no role applies
+        if (!$currentUser instanceof User || !$currentUser->getCurrentJournalID()) {
+            return $published;
+        }
+
+        $expr = $queryBuilder->expr();
+        $managedJournal = ManagedJournals::managedJournal($security);
+
+        if ($managedJournal !== null) {
+            // every paper of the sections of the managed journal, the published ones elsewhere
+            $queryBuilder->setParameter('managedRvId', $managedJournal);
+
+            return $expr->orX("$alias.rvid = :managedRvId", $published);
+        }
+
+        $editor = ManagedJournals::assignableEditor($security);
+
+        if (!$editor instanceof User) {
+            // the other roles (copy editors, reviewers, authors...) read the sections as in offline mode
+            return $published;
+        }
+
+        // every paper of the sections the editor is currently assigned to as editor, the published ones elsewhere
+        ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_SECTION, $editor);
+
+        return $expr->orX(
+            $published,
+            $expr->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
+        );
     }
 
     /**

@@ -8,6 +8,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use App\Doctrine\AppQueryItemCollectionExtension;
+use App\Doctrine\SectionItemPapersExtension;
 use App\Entity\Paper;
 use App\Entity\Review;
 use App\Entity\Section;
@@ -38,7 +39,7 @@ class SectionPrivateAccessTest extends TestCase
     private const array SECRETARY = [...self::EDITOR, 'ROLE_SECRETARY'];
     private const array EPIADMIN = [...self::SECRETARY, 'ROLE_ADMINISTRATOR', 'ROLE_CHIEF_EDITOR', 'ROLE_EPIADMIN'];
 
-    private const string PUBLISHED_ONLY = 'papers_a1.status= :published';
+    private const string PUBLISHED_ONLY = 'papers_a1.status = :published';
     private const string MANAGED_OR_PUBLISHED = 'o.rvid = :managedRvId OR papers_a1.status = :published';
     private const string REQUESTED_JOURNAL_CONDITION = 'o.rvid = :rvId';
     private const string PUBLISHED_OR_ASSIGNED = 'papers_a1.status = :published OR (o.sid IN(SELECT editorAss.itemid FROM App\\Entity\\UserAssignment editorAss';
@@ -147,7 +148,11 @@ class SectionPrivateAccessTest extends TestCase
         self::assertSame(self::REQUESTED_JOURNAL, $queryBuilder->getParameter('rvId')?->getValue());
     }
 
-    public function testSecretaryReadsASectionOfAnotherJournalAsInOfflineMode(): void
+    /**
+     * An item opens every section (as in Episciences): no condition on the papers in the WHERE clause, which would
+     * leave the section out when none of its papers is readable; SectionItemPapersExtension sets it on their join.
+     */
+    public function testASectionIsReadWithoutConditionOnItsPapers(): void
     {
         $queryBuilder = $this->queryBuilder();
 
@@ -159,8 +164,66 @@ class SectionPrivateAccessTest extends TestCase
             new Get(),
         );
 
-        self::assertStringContainsString(self::MANAGED_OR_PUBLISHED, $queryBuilder->getDQL());
+        self::assertStringNotContainsString('papers_a1', $queryBuilder->getDQL());
+    }
+
+    /**
+     * The section of another journal is read by a secretary as in offline mode: the condition is set on the join of
+     * the papers, so that the section opens even without published paper.
+     */
+    public function testSecretaryReadsASectionOfAnotherJournalWithItsPublishedPapersOnly(): void
+    {
+        $queryBuilder = $this->queryBuilder()->leftJoin('o.papers', 'papers_a1');
+
+        $this->itemPapersExtension(self::SECRETARY)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
+
+        self::assertStringContainsString('LEFT JOIN o.papers papers_a1 WITH ' . self::MANAGED_OR_PUBLISHED, $queryBuilder->getDQL());
+        self::assertStringNotContainsString('WHERE', $queryBuilder->getDQL());
         self::assertSame(self::TOKEN_JOURNAL, $queryBuilder->getParameter('managedRvId')?->getValue());
+    }
+
+    public function testAnEditorReadsTheSectionTheyAreAssignedToWithAllItsPapers(): void
+    {
+        $queryBuilder = $this->queryBuilder()->leftJoin('o.papers', 'papers_a1');
+
+        $this->itemPapersExtension(self::EDITOR)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
+
+        self::assertStringContainsString('LEFT JOIN o.papers papers_a1 WITH ' . self::PUBLISHED_OR_ASSIGNED, $queryBuilder->getDQL());
+    }
+
+    public function testAMemberReadsASectionWithItsPublishedPapersOnly(): void
+    {
+        $queryBuilder = $this->queryBuilder()->leftJoin('o.papers', 'papers_a1');
+
+        $this->itemPapersExtension(self::MEMBER)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
+
+        self::assertStringEndsWith('LEFT JOIN o.papers papers_a1 WITH ' . self::PUBLISHED_ONLY, $queryBuilder->getDQL());
+    }
+
+    /**
+     * Without the join, the papers would be loaded lazily, all of them: the request fails instead.
+     */
+    public function testASectionWithoutJoinedPapersIsRefused(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->itemPapersExtension(self::MEMBER)->applyToItem($this->queryBuilder(), $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function itemPapersExtension(array $roles): SectionItemPapersExtension
+    {
+        $user = new User();
+        $user->setUid(self::EDITOR_UID);
+        $user->setCurrentJournalID(self::TOKEN_JOURNAL);
+
+        $security = $this->createMock(Security::class);
+        $security->method('getUser')->willReturn($user);
+        $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, $roles, true));
+
+        return new SectionItemPapersExtension($security);
     }
 
     public function testEpiAdminOnlyReadsEverySectionOfTheJournalOfTheToken(): void

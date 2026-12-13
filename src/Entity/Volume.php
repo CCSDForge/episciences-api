@@ -34,9 +34,9 @@ use Symfony\Component\Validator\Constraints\Choice;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular volume',
-                description: 'Retrieve a single volume (with its titles, metadata and sorted papers) by replacing {vid} with the volume identifier. The volume is displayed only if the journal allows it. ' . self::TOKEN_ACCESS_DESCRIPTION,
+                description: 'Retrieve a single volume (with its titles, metadata and sorted papers) by replacing {vid} with the volume identifier. Every volume opens, even without published paper (its `papers` is then empty), whatever the setting of its journal on the empty volumes, which only applies to the list. ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
-                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // to check whether the journal allows empty volumes to be displayed
+                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // the volume must belong to this journal
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
 

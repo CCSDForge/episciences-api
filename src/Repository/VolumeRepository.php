@@ -375,30 +375,6 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
         return $this->assignedEditorVolumeIds[$key];
     }
 
-    public function findOneByWithContext(array $criteria, ?array $orderBy = null, array $context = []): ?object
-    {
-
-        $vid = $criteria['vid'] ?? null;
-
-        if (!$vid) {
-            return null;
-        }
-
-        $isDisplayEmptyVolume = $context[ReviewSetting::DISPLAY_EMPTY_VOLUMES] ?? false;
-
-        if ($isDisplayEmptyVolume) {
-            return $this->findOneBy($criteria, $orderBy);
-        }
-
-        $result = $this->getVisibleVolumesIdentifiers(null, $context[self::MANAGED_JOURNAL_FILTER] ?? null, $vid, $context[self::ASSIGNED_VOLUMES_FILTER] ?? []);
-
-        if (in_array($vid, $result, true)) {
-            return $this->findOneBy($criteria, $orderBy);
-        }
-
-        return null;
-    }
-
     /**
      * Dans la BDD, le champ vol_year, précédemment saisi sous forme d'année,
      * est désormais saisi sous forme de chaîne de caractères (AAAA | AAAA-AAAA)

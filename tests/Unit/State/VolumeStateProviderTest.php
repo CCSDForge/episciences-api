@@ -72,8 +72,8 @@ class VolumeStateProviderTest extends TestCase
     }
 
     /**
-     * The role of the token only opens the unpublished volumes of its journal, EPI administrators included,
-     * or the volumes assigned to the editor
+     * In the lists, the role of the token only opens the volumes without published paper of its journal, EPI
+     * administrators included, or the volumes assigned to the editor
      */
     #[TestWith([['ROLE_MEMBER'], null, []])]
     #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], null, [7]])]
@@ -94,12 +94,13 @@ class VolumeStateProviderTest extends TestCase
         $volumeRepository->method('findAssignedEditorVolumeIds')->willReturnCallback(
             static fn(?User $editor): array => $editor instanceof User && in_array('ROLE_GUEST_EDITOR', $roles, true) ? [7] : []
         );
-        $volumeRepository->expects($this->once())->method('findOneByWithContext')
-            ->with(['vid' => 1083], null, $this->callback(static fn(array $context): bool =>
-                $context[VolumeRepository::MANAGED_JOURNAL_FILTER] === $managedJournal &&
-                $context[VolumeRepository::ASSIGNED_VOLUMES_FILTER] === $assignedVolumes
+        // the filters of the list are checked, then the reading stops: the pagination of the result is not tested here
+        $volumeRepository->expects($this->once())->method('listPaginator')
+            ->with(1, 30, $this->callback(static fn(array $filters): bool =>
+                $filters[VolumeRepository::MANAGED_JOURNAL_FILTER] === $managedJournal &&
+                $filters[VolumeRepository::ASSIGNED_VOLUMES_FILTER] === $assignedVolumes
             ))
-            ->willReturn(null);
+            ->willThrowException(new \LogicException('filters checked'));
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('getRepository')->willReturn($volumeRepository);
@@ -114,9 +115,41 @@ class VolumeStateProviderTest extends TestCase
             new UnpaginatedCollectionLimitExtension($pagination, $this->createStub(ManagerRegistry::class), new RequestStack(), $this->createStub(CollectionItemCounter::class))
         );
 
+        $operation = new GetCollection(class: Volume::class);
+
+        $this->expectExceptionMessage('filters checked');
+
+        $provider->provide($operation, [], ['operation' => $operation, 'filters' => []]);
+    }
+
+    /**
+     * As in Episciences, a volume opens whatever its papers and the user: the volumes managed or assigned to the
+     * user are not read for an item (VolumeSubscriber reads them to set its papers)
+     */
+    public function testAVolumeIsReadWithoutTheVolumesOfTheUser(): void
+    {
+        $volume = new Volume();
+
+        $volumeRepository = $this->createMock(VolumeRepository::class);
+        $volumeRepository->expects($this->never())->method('findAssignedEditorVolumeIds');
+        $volumeRepository->expects($this->once())->method('findOneBy')->with(['vid' => 1083])->willReturn($volume);
+
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturn($volumeRepository);
+
+        $pagination = new Pagination();
+
+        $provider = new VolumeStateProvider(
+            $entityManager,
+            $this->createStub(LoggerInterface::class),
+            $pagination,
+            $this->createStub(Security::class),
+            new UnpaginatedCollectionLimitExtension($pagination, $this->createStub(ManagerRegistry::class), new RequestStack(), $this->createStub(CollectionItemCounter::class))
+        );
+
         $operation = new Get(class: Volume::class);
 
-        $provider->provide($operation, ['vid' => 1083], ['operation' => $operation, 'filters' => []]);
+        $this->assertSame($volume, $provider->provide($operation, ['vid' => 1083], ['operation' => $operation, 'filters' => []]));
     }
 
     #[TestWith(['0'])]
@@ -149,7 +182,7 @@ class VolumeStateProviderTest extends TestCase
         $volume = new Volume();
 
         $volumeRepository = $this->createMock(VolumeRepository::class);
-        $volumeRepository->expects($this->once())->method('findOneByWithContext')->with($expectedCriteria)->willReturn($volume);
+        $volumeRepository->expects($this->once())->method('findOneBy')->with($expectedCriteria)->willReturn($volume);
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('getRepository')->willReturn($volumeRepository);

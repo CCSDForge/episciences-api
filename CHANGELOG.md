@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sections (`papers` of `GET /api/sections` and of its items): the obsolete versions of the papers (replaced by a later version) are no longer listed, as for the volumes and in Episciences; they are read through the paper (`GET /api/papers/?paperid=`).
 - Sections (`papers` of `GET /api/sections` and of its items): the papers are listed in a stable order, as in Episciences: the latest published first, then the latest version (`docid`); the unpublished papers (read with a token) last. Their order was not defined.
 - `GET /api/users` and `GET /api/users/{uid}`: tighten the roles returned with the users (`userRoles`): those of the journal of the token, as in Episciences. The connected user still gets all their own roles (`GET /api/me`).
+- `GET /api/volumes/{vid}` and `GET /api/sections/{sid}`: every volume and section opens, as in Episciences, even without published paper (its `papers` is then empty, or holds the papers the user manages); they returned a 404. The setting of the journal on the empty volumes (`displayEmptyVolumes`) now only applies to the list of volumes, as in Episciences, so that `rvcode` is no longer needed to read an empty volume. The lists are unchanged.
 - `ROLE_EPIADMIN` is a role of the journal of the token, as in Episciences: the `settings`, `doiSettings`, `status`, `creation` and `piwikid` of the journals, and the statistics reserved for the editorial secretaries (`withPapers` included), are only returned for this journal.
 
 ### Changed

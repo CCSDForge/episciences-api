@@ -58,7 +58,7 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
 
         $this->repository = $this->getMockBuilder(VolumeRepository::class)
             ->setConstructorArgs([$registry, $this->createStub(PapersRepository::class), $secondaryVolumes, new NullLogger()])
-            ->onlyMethods(['getNoEmptyMasterVolumesQuery', 'findOneBy'])
+            ->onlyMethods(['getNoEmptyMasterVolumesQuery'])
             ->getMock();
 
         $this->repository->method('getNoEmptyMasterVolumesQuery')->willReturnCallback(
@@ -72,7 +72,6 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
                 )))
             )
         );
-        $this->repository->method('findOneBy')->willReturnCallback(static fn(): Volume => new Volume());
     }
 
     /**
@@ -107,33 +106,6 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
         sort($vids);
 
         self::assertSame($expectedVids, $vids);
-    }
-
-    /**
-     * @return iterable<string, array{0: int, 1: int|null, 2: bool, 3?: list<int>}>
-     */
-    public static function itemProvider(): iterable
-    {
-        yield 'published volume, offline mode' => [10, null, true];
-        yield 'unpublished volume, offline mode' => [21, null, false];
-        yield 'unpublished volume of the managed journal' => [21, self::TOKEN_JOURNAL, true];
-        yield 'unpublished volume of another journal' => [11, self::TOKEN_JOURNAL, false];
-        yield 'unpublished volume assigned to the editor' => [21, null, true, self::ASSIGNED];
-        yield 'unpublished volume not assigned to the editor' => [22, null, false, self::ASSIGNED];
-    }
-
-    /**
-     * @param list<int> $assignedVolumes
-     */
-    #[DataProvider('itemProvider')]
-    public function testFoundVolume(int $vid, ?int $managedJournal, bool $isFound, array $assignedVolumes = []): void
-    {
-        $volume = $this->repository->findOneByWithContext(['vid' => $vid], null, [
-            VolumeRepository::MANAGED_JOURNAL_FILTER => $managedJournal,
-            VolumeRepository::ASSIGNED_VOLUMES_FILTER => $assignedVolumes,
-        ]);
-
-        self::assertSame($isFound, $volume instanceof Volume);
     }
 
     /**

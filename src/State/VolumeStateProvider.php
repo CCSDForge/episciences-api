@@ -55,15 +55,14 @@ final class VolumeStateProvider extends AuthenticationStateProvider implements P
         /** @var VolumeRepository $volumeRepo */
         $volumeRepo = $this->entityManager->getRepository(Volume::class);
 
-        // the volumes without published paper, and the unpublished papers, of the journals managed by the secretaries
-        // and of the volumes assigned to the editors
-        $managedJournal = ManagedJournals::managedJournal($this->security);
-        $context['filters'][VolumeRepository::MANAGED_JOURNAL_FILTER] = $managedJournal;
-        $context['filters'][VolumeRepository::ASSIGNED_VOLUMES_FILTER] = $managedJournal === null ?
-            $volumeRepo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
-        $filters = $context['filters'] ?? [];
-
         if ($operation instanceof CollectionOperationInterface) {
+            // the lists: the volumes without published paper of the journals managed by the secretaries and of the
+            // volumes assigned to the editors (the unpublished papers are added by VolumeSubscriber)
+            $managedJournal = ManagedJournals::managedJournal($this->security);
+            $context['filters'][VolumeRepository::MANAGED_JOURNAL_FILTER] = $managedJournal;
+            $context['filters'][VolumeRepository::ASSIGNED_VOLUMES_FILTER] = $managedJournal === null ?
+                $volumeRepo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
+            $filters = $context['filters'];
 
             if ($iPaginationEnabled) {
                 $doctrinePaginator = $volumeRepo->listPaginator($page, $limit, $filters);
@@ -83,11 +82,14 @@ final class VolumeStateProvider extends AuthenticationStateProvider implements P
 
         $criteria = ['vid' => $vid];
 
-        // the volume must belong to the requested journal
-        if (isset($filters['rvid'])) {
-            $criteria['rvid'] = $filters['rvid'];
+        // the volume must belong to the requested journal (rvcode)
+        if (isset($context['filters']['rvid'])) {
+            $criteria['rvid'] = $context['filters']['rvid'];
         }
 
-        return $volumeRepo->findOneByWithContext($criteria, null, $filters);
+        // As in Episciences (VolumeController::viewAction()), every volume opens, even without published paper and
+        // whatever the setting of its journal on the empty volumes, which only applies to the lists. Its papers are
+        // set by VolumeSubscriber: the published ones, all of them for the users who manage the volume.
+        return $volumeRepo->findOneBy($criteria);
     }
 }
