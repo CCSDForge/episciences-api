@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Entity;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
 use App\AppConstants;
+use App\Entity\Paper;
 use App\Entity\Section;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -60,5 +61,21 @@ class SectionTest extends TestCase
 
         self::assertSame(4, $section->getPosition());
         self::assertSame('int', (string)(new \ReflectionMethod(Section::class, 'getPosition'))->getReturnType());
+    }
+
+    /**
+     * As the papers of the volumes and Episciences: the obsolete versions of the papers are not listed, whatever
+     * their other statuses (a manager of the section reads its unpublished papers), and the counts are unchanged.
+     */
+    public function testThePapersLeaveOutTheObsoleteVersions(): void
+    {
+        $section = new Section();
+
+        foreach ([1 => Paper::STATUS_OBSOLETE, 2 => Paper::STATUS_PUBLISHED, 3 => Paper::STATUS_OBSOLETE, 4 => Paper::STATUS_SUBMITTED] as $docId => $status) {
+            $section->addPaper(new Paper()->setDocid($docId)->setStatus($status));
+        }
+
+        self::assertSame([2, 4], array_map(static fn(Paper $paper): int => $paper->getDocid(), $section->getPapers()->toArray()));
+        self::assertSame(1, $section->setTotalPublishedArticles()->getTotalPublishedArticles());
     }
 }

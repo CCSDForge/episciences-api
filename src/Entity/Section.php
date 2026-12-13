@@ -244,11 +244,20 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
     }
 
     /**
+     * Papers of the section without their obsolete versions (replaced by a later version of the same paper), as the
+     * papers of the volumes (VolumeRepository) and Episciences (Episciences_Volume::getSortedPapersFromVolume()):
+     * the previous versions of a paper are read through the paper itself (GET /api/papers/?paperid=).
+     *
+     * Filtered here rather than in the query: the papers are joined by the eager loading of API Platform, after
+     * AppQueryItemCollectionExtension, and a WHERE condition on them would also leave out the sections without
+     * papers or with obsolete versions only, which Episciences lists.
+     *
      * @return \Doctrine\Common\Collections\Collection<int, \App\Entity\Paper>
      */
     public function getPapers(): Collection
     {
-        return $this->papers;
+        // reindexed: the serialized papers stay a list
+        return new ArrayCollection(array_values($this->papers->filter(static fn(Paper $paper): bool => $paper->getStatus() !== Paper::STATUS_OBSOLETE)->toArray()));
     }
 
     /**
