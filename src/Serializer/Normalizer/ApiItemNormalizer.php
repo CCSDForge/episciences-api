@@ -5,6 +5,7 @@ namespace App\Serializer\Normalizer;
 use App\Entity\AbstractVolumeSection;
 use App\Entity\EntityIdentifierInterface;
 use App\Entity\Paper;
+use App\Entity\User;
 use App\Repository\PaperConflictsRepository;
 use App\Repository\PapersRepository;
 use App\Repository\SectionRepository;
@@ -13,6 +14,7 @@ use App\Resource\Statistic;
 use Doctrine\ORM\EntityManagerInterface;
 use ReflectionClass;
 use ReflectionException;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Symfony\Component\Serializer\SerializerAwareInterface;
@@ -28,6 +30,7 @@ class ApiItemNormalizer implements NormalizerInterface, SerializerAwareInterface
         private readonly NormalizerInterface $decorated,
         private readonly EntityManagerInterface $entityManager,
         private readonly PaperConflictsRepository $paperConflictsRepository,
+        private readonly ?Security $security = null,
     ) {
 
     }
@@ -41,6 +44,10 @@ class ApiItemNormalizer implements NormalizerInterface, SerializerAwareInterface
     {
 
         $data = $this->decorated->normalize($object, $format, $context);
+
+        if ($object instanceof User && is_array($data) && is_array($data['userRoles'] ?? null)) {
+            $data['userRoles'] = $this->visibleRoles($object, $data['userRoles']);
+        }
 
         if (
             $object instanceof Paper &&
@@ -82,6 +89,30 @@ class ApiItemNormalizer implements NormalizerInterface, SerializerAwareInterface
         }
 
         return $this->removeSkolemIri($data);
+    }
+
+    /**
+     * The roles of a user in the journal of the token only, as in Episciences (the users of a journal are listed with
+     * their roles in this journal); the connected user gets all their own roles (e.g. GET /api/me). Filtered once
+     * normalized: the roles of the managed entity are left untouched (orphanRemoval).
+     *
+     * @param array<mixed> $roles normalized UserRoles
+     * @return list<mixed>
+     */
+    private function visibleRoles(User $user, array $roles): array
+    {
+        $currentUser = $this->security?->getUser();
+
+        if ($currentUser instanceof User && $user->getUid() !== null && $currentUser->getUid() === $user->getUid()) {
+            return array_values($roles);
+        }
+
+        $journal = $currentUser instanceof User ? $currentUser->getCurrentJournalID() : null;
+
+        return array_values(array_filter(
+            $roles,
+            static fn(mixed $role): bool => $journal !== null && is_array($role) && ($role['rvid'] ?? null) === $journal
+        ));
     }
 
     public function supportsNormalization(mixed $data, ?string $format = null, array $context = []): bool
