@@ -34,6 +34,7 @@ class SectionPrivateAccessTest extends TestCase
     /** Roles with their parents, as the role hierarchy */
     private const array MEMBER = ['ROLE_MEMBER'];
     private const array EDITOR = ['ROLE_MEMBER', 'ROLE_REVIEWER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'];
+    private const array COPY_EDITOR = ['ROLE_MEMBER', 'ROLE_COPYEDITOR'];
     private const array SECRETARY = [...self::EDITOR, 'ROLE_SECRETARY'];
     private const array EPIADMIN = [...self::SECRETARY, 'ROLE_ADMINISTRATOR', 'ROLE_CHIEF_EDITOR', 'ROLE_EPIADMIN'];
 
@@ -101,6 +102,17 @@ class SectionPrivateAccessTest extends TestCase
         self::assertStringNotContainsString('editorAss', $dql);
         self::assertStringContainsString(self::REQUESTED_JOURNAL_CONDITION, $dql);
         self::assertSame(self::REQUESTED_JOURNAL, $queryBuilder->getParameter('rvId')?->getValue());
+    }
+
+    /**
+     * As in Episciences, the sections (volumes) a copy editor is assigned to are only displayed: they open no paper.
+     */
+    public function testCopyEditorReadsThePublishedSectionsOnly(): void
+    {
+        $dql = $this->collectionQuery(self::COPY_EDITOR)->getDQL();
+
+        self::assertStringContainsString(self::PUBLISHED_ONLY, $dql);
+        self::assertStringNotContainsString('editorAss', $dql);
     }
 
     public function testEditorReadsTheSectionsTheyAreAssignedToAsEditor(): void

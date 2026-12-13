@@ -77,6 +77,7 @@ class VolumeStateProviderTest extends TestCase
      */
     #[TestWith([['ROLE_MEMBER'], null, []])]
     #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], null, [7]])]
+    #[TestWith([['ROLE_MEMBER', 'ROLE_COPYEDITOR'], null, []])]
     #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 8, []])]
     #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY', 'ROLE_EPIADMIN'], 8, []])]
     public function testTheManagedJournalsArePassedToTheRepository(array $roles, ?int $managedJournal, array $assignedVolumes): void
