@@ -377,8 +377,17 @@ class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
             return $this->papers;
         }
 
-        $papers = $this->papers->toArray();
+        return new ArrayCollection(self::sortPapers($this->papers->toArray()));
+    }
 
+    /**
+     * The papers in the order of the volume: by position (the papers without position last), then by paper.
+     *
+     * @param Paper[] $papers
+     * @return list<Paper>
+     */
+    public static function sortPapers(array $papers): array
+    {
         usort($papers, static function(Paper $a, Paper $b): int {
             $posA = $a->getPaperPosition() ?? PHP_INT_MAX;
             $posB = $b->getPaperPosition() ?? PHP_INT_MAX;
@@ -390,7 +399,7 @@ class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
             return $posA <=> $posB;
         });
 
-        return new ArrayCollection($papers);
+        return $papers;
     }
 
     public function addPaper(Paper $paper): self

@@ -92,15 +92,12 @@ readonly class VolumeSubscriber implements EventSubscriberInterface
         $publicCollection = $sortedPapers['publicCollection'] ?? new ArrayCollection();
 
         if ($isManaged) {
-            $papersCollection = new ArrayCollection(array_merge($privateCollection->toArray(), $publicCollection->toArray()));
-            $volume
-                ->setPapers($papersCollection)
-                ->getPapers();
-
+            // The repository reads the papers in the order of the volume but splits them by status: appended to each
+            // other, the two collections listed the unpublished papers first, whatever their position. Hence the merged
+            // list is sorted again in the order of the volume (position, the papers without position last, then paper).
+            $volume->setPapers(new ArrayCollection(Volume::sortPapers(array_merge($privateCollection->toArray(), $publicCollection->toArray()))));
         } else {
-            $volume
-                ->setPapers($publicCollection)
-                ->getPapers();
+            $volume->setPapers($publicCollection);
         }
     }
 }

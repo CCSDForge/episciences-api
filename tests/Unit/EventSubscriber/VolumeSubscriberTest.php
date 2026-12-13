@@ -5,6 +5,7 @@ namespace App\Tests\Unit\EventSubscriber;
 use App\Entity\Paper;
 use App\Entity\User;
 use App\Entity\Volume;
+use App\Entity\VolumePaperPosition;
 use App\EventSubscriber\VolumeSubscriber;
 use App\Repository\VolumeRepository;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -96,6 +97,34 @@ class VolumeSubscriberTest extends TestCase
         $this->connectAs(['ROLE_SECRETARY'], 1);
 
         $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 2)));
+    }
+
+    // ------------------------------------------------------------------ the managed volume lists its papers in the order of the volume
+
+    public function testTheManagedVolumeKeepsTheOrderOfTheVolume(): void
+    {
+        $this->connectAs(['ROLE_SECRETARY'], 1);
+
+        $paper = static fn(int $paperId, ?int $position, int $status): Paper => new Paper()
+            ->setPaperid($paperId)
+            ->setStatus($status)
+            ->setVolumePaperPosition($position === null ? null : new VolumePaperPosition()->setVid(1)->setPaperid($paperId)->setPosition($position));
+
+        $this->volumeRepo
+            ->method('fetchSortedPapersByVolumes')
+            ->willReturn([1 => [
+                'privateCollection' => new ArrayCollection([$paper(30, 1, Paper::STATUS_SUBMITTED), $paper(10, null, Paper::STATUS_SUBMITTED)]),
+                'publicCollection' => new ArrayCollection([$paper(20, 0, Paper::STATUS_PUBLISHED), $paper(40, 2, Paper::STATUS_PUBLISHED), $paper(5, null, Paper::STATUS_PUBLISHED)]),
+            ]]);
+
+        $volume = new Volume()->setVid(1)->setRvid(1);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($volume));
+
+        $this->assertSame(
+            [20, 30, 40, 5, 10],
+            array_map(static fn(Paper $paper): int => $paper->getPaperid(), $volume->getPapers()->toArray())
+        );
     }
 
     // ------------------------------------------------------------------ single Volume item — secretary of another journal sees only public
