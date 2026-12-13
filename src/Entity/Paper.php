@@ -317,11 +317,9 @@ class Paper implements UserOwnedInterface
      * AppConstants::APP_CONST['normalizationContext']['groups']['section']['collection']['read'][0]
      **/
 
-    #[groups(
-        [
-            AppConstants::APP_CONST['normalizationContext']['groups']['papers']['collection']['read'][0],
-        ]
-    )]
+    // also in the papers of the volumes and sections: in the view of the managers of the journal, they include the
+    // unpublished papers
+    #[groups(self::PAPERS_GROUPS)]
     #[ApiProperty(description: 'Workflow status of the paper (see the STATUS_* constants)')]
     private int $status = 0;
 

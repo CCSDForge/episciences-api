@@ -34,7 +34,7 @@ use App\OpenApi\QueryParameters;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular Section',
-                description: 'Consult a particular Section, including its papers, by its identifier (sid).',
+                description: 'Consult a particular Section, including its papers, by its identifier (sid). ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
@@ -53,7 +53,7 @@ use App\OpenApi\QueryParameters;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Sections list',
-                description: 'List the sections of the journals, optionally filtered by journal code (rvcode).',
+                description: 'List the sections of the journals, optionally filtered by journal code (rvcode). ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING),
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
@@ -154,7 +154,7 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
         ]
 
     )]
-    #[ApiProperty(description: 'Papers of the section')]
+    #[ApiProperty(description: 'Papers of the section, the latest published first (then the latest version), the unpublished ones last')]
     private Collection $papers;
     #[ORM\OneToMany(mappedBy: 'section', targetEntity: SectionSetting::class)]
     #[ApiProperty(security: Review::SETTINGS_SECURITY)]

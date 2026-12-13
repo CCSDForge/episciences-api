@@ -34,7 +34,7 @@ use Symfony\Component\Validator\Constraints\Choice;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular volume',
-                description: 'Retrieve a single volume (with its titles, metadata and sorted papers) by replacing {vid} with the volume identifier. The volume is displayed only if the journal allows it.',
+                description: 'Retrieve a single volume (with its titles, metadata and sorted papers) by replacing {vid} with the volume identifier. The volume is displayed only if the journal allows it. ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // to check whether the journal allows empty volumes to be displayed
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
@@ -59,7 +59,7 @@ use Symfony\Component\Validator\Constraints\Choice;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Volumes list',
-                description: 'Retrieve the list of volumes of the journals (titles, year, number, type...), ordered by position. Can be filtered by journal code, year(s) and volume type(s).',
+                description: 'Retrieve the list of volumes of the journals (titles, year, number, type...), ordered by position. Can be filtered by journal code, year(s) and volume type(s). ' . self::TOKEN_ACCESS_DESCRIPTION,
 
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING),
@@ -218,12 +218,13 @@ class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
     )]
     #[ApiProperty(
         schema: [
-            'description' => 'Papers of the volume, sorted by position',
+            'description' => 'Papers of the volume, sorted by position (the papers without position last), then by paper',
             'type' => 'array',
             'items' => [
                 'type' => 'object',
                 'properties' => [
                     'paperid' => ['type' => 'integer'],
+                    'status' => ['type' => 'integer', 'description' => 'Workflow status of the paper (see the STATUS_* constants)'],
                     'paperPosition' => ['type' => ['integer', 'null']],
                 ],
             ],

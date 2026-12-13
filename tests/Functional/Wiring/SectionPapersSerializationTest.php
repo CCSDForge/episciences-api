@@ -56,5 +56,7 @@ class SectionPapersSerializationTest extends KernelTestCase
         // a list (not an object keyed by the positions in the collection) of the papers without the obsolete version
         $this->assertTrue(array_is_list($data['papers']));
         $this->assertSame(['/api/papers/2', '/api/papers/3'], array_column($data['papers'], '@id'));
+        // the status tells the unpublished papers, listed in the view of the managers of the journal
+        $this->assertSame([Paper::STATUS_PUBLISHED, Paper::STATUS_SUBMITTED], array_column($data['papers'], 'status'));
     }
 }
