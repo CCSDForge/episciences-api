@@ -22,20 +22,22 @@ use Psr\Log\NullLogger;
 /**
  * The volumes holding no published paper are only listed for the journals managed by the user
  * (VolumeRepository::MANAGED_JOURNAL_FILTER): the journal of the token, and for the
- * volumes assigned to the editor (VolumeRepository::ASSIGNED_VOLUMES_FILTER).
+ * volumes assigned to the editor (VolumeRepository::ASSIGNED_VOLUMES_FILTER), even without any paper,
+ * as the management of the volumes in Episciences.
  */
 class VolumeRepositoryManagedJournalsTest extends TestCase
 {
     private const int TOKEN_JOURNAL = 5;
     private const int OTHER_JOURNAL = 1;
 
-    /** Volumes of the master volumes query: vid => [rvid, holds a published paper] */
+    /** Volumes: vid => [rvid, holds a published paper, holds a paper] */
     private const array VOLUMES = [
-        10 => [self::OTHER_JOURNAL, true],
-        11 => [self::OTHER_JOURNAL, false],
-        20 => [self::TOKEN_JOURNAL, true],
-        21 => [self::TOKEN_JOURNAL, false],
-        22 => [self::TOKEN_JOURNAL, false],
+        10 => [self::OTHER_JOURNAL, true, true],
+        11 => [self::OTHER_JOURNAL, false, true],
+        20 => [self::TOKEN_JOURNAL, true, true],
+        21 => [self::TOKEN_JOURNAL, false, true],
+        22 => [self::TOKEN_JOURNAL, false, true],
+        23 => [self::TOKEN_JOURNAL, false, false], // without any paper
     ];
 
     /** Volume assigned to the editor */
@@ -58,7 +60,7 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
 
         $this->repository = $this->getMockBuilder(VolumeRepository::class)
             ->setConstructorArgs([$registry, $this->createStub(PapersRepository::class), $secondaryVolumes, new NullLogger()])
-            ->onlyMethods(['getNoEmptyMasterVolumesQuery'])
+            ->onlyMethods(['getNoEmptyMasterVolumesQuery', 'getVolumesIdentifiers'])
             ->getMock();
 
         $this->repository->method('getNoEmptyMasterVolumesQuery')->willReturnCallback(
@@ -66,11 +68,20 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
                 array_map(static fn(int $vid): array => ['vid' => $vid], array_keys(array_filter(
                     self::VOLUMES,
                     static fn(array $volume, int $vid): bool => ($rvId === null || $volume[0] === $rvId)
-                        && (!$strictlyPublished || $volume[1])
+                        && ($strictlyPublished ? $volume[1] : $volume[2])
                         && ($ids === null || in_array($vid, (array)$ids, true)),
                     ARRAY_FILTER_USE_BOTH
                 )))
             )
+        );
+
+        // every volume of the journal, whatever its papers
+        $this->repository->method('getVolumesIdentifiers')->willReturnCallback(
+            static fn(?int $rvId, int|array|null $ids = null): array => array_keys(array_filter(
+                self::VOLUMES,
+                static fn(array $volume, int $vid): bool => ($rvId === null || $volume[0] === $rvId) && ($ids === null || in_array($vid, (array)$ids, true)),
+                ARRAY_FILTER_USE_BOTH
+            ))
         );
     }
 
@@ -80,12 +91,14 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
     public static function listProvider(): iterable
     {
         yield 'offline mode, every journal' => [null, null, [10, 20]];
-        yield 'managed journal requested' => [self::TOKEN_JOURNAL, self::TOKEN_JOURNAL, [20, 21, 22]];
+        // every volume of the managed journal, the volume 23 without any paper included
+        yield 'managed journal requested' => [self::TOKEN_JOURNAL, self::TOKEN_JOURNAL, [20, 21, 22, 23]];
         yield 'other journal requested' => [self::OTHER_JOURNAL, self::TOKEN_JOURNAL, [10]];
-        yield 'every journal, managed one included' => [null, self::TOKEN_JOURNAL, [10, 20, 21, 22]];
+        yield 'every journal, managed one included' => [null, self::TOKEN_JOURNAL, [10, 20, 21, 22, 23]];
         yield 'editor, every journal' => [null, null, [10, 20, 21], self::ASSIGNED];
         yield 'editor, journal of the token' => [self::TOKEN_JOURNAL, null, [20, 21], self::ASSIGNED];
         yield 'editor, other journal' => [self::OTHER_JOURNAL, null, [10], self::ASSIGNED];
+        yield 'editor assigned to a volume without any paper' => [self::TOKEN_JOURNAL, null, [20, 23], [23]];
     }
 
     /**

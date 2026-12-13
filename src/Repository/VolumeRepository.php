@@ -322,8 +322,12 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
     }
 
     /**
-     * Identifiers of the non-empty volumes (of the journal when given): those holding a published paper, and,
-     * for the managed journals and the volumes assigned to the editor, those holding any paper.
+     * Identifiers of the volumes listed to the user (of the journal when given):
+     * - for everyone, the volumes holding a published paper (the public list, without the setting of the journal on
+     *   the empty volumes);
+     * - for the secretaries (and the roles above), every volume of the journal they manage, even without any paper,
+     *   as the management of the volumes in Episciences (VolumeController::listAction() lists $review->getVolumes());
+     * - for the editors, the volumes they are assigned to as editor, even without any paper.
      *
      * @param ?int $managedJournal journal managed by the user (ManagedJournals::managedJournal())
      * @param int|list<int>|null $ids for specific volume ids
@@ -332,23 +336,47 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
      */
     private function getVisibleVolumesIdentifiers(?int $rvId, ?int $managedJournal, int|array|null $ids = null, array $assignedVolumes = []): array
     {
+        // the requested journal is the managed one: all its volumes
         if (ManagedJournals::isManaged($managedJournal, $rvId)) {
-            return $this->getNoEmptyVolumesIdentifiers($rvId, false, $ids);
+            return $this->getVolumesIdentifiers($rvId, $ids);
         }
 
         $identifiers = $this->getNoEmptyVolumesIdentifiers($rvId, true, $ids);
 
+        // every journal requested: all the volumes of the managed one, the volumes with a published paper of the others
         if ($managedJournal !== null && $rvId === null) {
-            $identifiers = [...$identifiers, ...$this->getNoEmptyVolumesIdentifiers($managedJournal, false, $ids)];
+            $identifiers = [...$identifiers, ...$this->getVolumesIdentifiers($managedJournal, $ids)];
         }
 
         $assignedVolumes = $ids === null ? $assignedVolumes : array_values(array_intersect($assignedVolumes, (array)$ids));
 
+        // the volumes assigned to the editor, kept when they belong to the requested journal
         if ($assignedVolumes !== []) {
-            $identifiers = [...$identifiers, ...$this->getNoEmptyVolumesIdentifiers($rvId, false, $assignedVolumes)];
+            $identifiers = [...$identifiers, ...$this->getVolumesIdentifiers($rvId, $assignedVolumes)];
         }
 
         return array_values(array_unique($identifiers));
+    }
+
+    /**
+     * Identifiers of the volumes of the journal (every journal when null), whatever their papers.
+     *
+     * @param int|list<int>|null $ids restricted to these volumes
+     * @return list<int>
+     */
+    public function getVolumesIdentifiers(?int $rvId, int|array|null $ids = null): array
+    {
+        $queryBuilder = $this->createQueryBuilder('volume')->select('volume.vid');
+
+        if ($rvId !== null) {
+            $queryBuilder->andWhere('volume.rvid = :rvId')->setParameter('rvId', $rvId);
+        }
+
+        if ($ids !== null) {
+            $queryBuilder->andWhere('volume.vid IN (:ids)')->setParameter('ids', (array)$ids, ArrayParameterType::INTEGER);
+        }
+
+        return array_map(intval(...), array_column($queryBuilder->getQuery()->getArrayResult(), 'vid'));
     }
 
     /**
