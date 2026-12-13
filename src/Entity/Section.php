@@ -157,7 +157,7 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
     #[ApiProperty(description: 'Papers of the section')]
     private Collection $papers;
     #[ORM\OneToMany(mappedBy: 'section', targetEntity: SectionSetting::class)]
-    #[ApiProperty(security: "is_granted('ROLE_SECRETARY')")]
+    #[ApiProperty(security: Review::SETTINGS_SECURITY)]
     #[Groups(
         [
             AppConstants::APP_CONST['normalizationContext']['groups']['section']['item']['read'][0],

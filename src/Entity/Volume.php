@@ -241,7 +241,7 @@ class Volume extends AbstractVolumeSection implements EntityIdentifierInterface
     )]
     #[ORM\OneToMany(mappedBy: 'volume', targetEntity: VolumeSetting::class)]
 
-    #[ApiProperty(security: "is_granted('ROLE_SECRETARY')")]
+    #[ApiProperty(security: Review::SETTINGS_SECURITY)]
     private Collection $settings;
 
     #[ORM\OneToMany(mappedBy: 'volume', targetEntity: VolumeProceeding::class)]

@@ -12,6 +12,7 @@ use App\Entity\ReviewSetting;
 use App\Entity\Volume;
 use App\Exception\ResourceNotFoundException;
 use App\Repository\VolumeRepository;
+use App\Security\ManagedJournals;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -45,7 +46,6 @@ final class VolumeStateProvider extends AuthenticationStateProvider implements P
 
         $this->checkAndProcessFilters($context);
 
-        $context['filters']['isGranted'] = $this->security->isGranted('ROLE_SECRETARY');
 
         // Récupération des paramètres de pagination (page, limit)
         [$page, , $limit] = $this->pagination->getPagination($operation, $context);
@@ -54,6 +54,13 @@ final class VolumeStateProvider extends AuthenticationStateProvider implements P
 
         /** @var VolumeRepository $volumeRepo */
         $volumeRepo = $this->entityManager->getRepository(Volume::class);
+
+        // the volumes without published paper, and the unpublished papers, of the journals managed by the secretaries
+        // and of the volumes assigned to the editors
+        $managedJournal = ManagedJournals::managedJournal($this->security);
+        $context['filters'][VolumeRepository::MANAGED_JOURNAL_FILTER] = $managedJournal;
+        $context['filters'][VolumeRepository::ASSIGNED_VOLUMES_FILTER] = $managedJournal === null ?
+            $volumeRepo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
         $filters = $context['filters'] ?? [];
 
         if ($operation instanceof CollectionOperationInterface) {

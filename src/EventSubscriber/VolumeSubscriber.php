@@ -6,18 +6,19 @@ use ApiPlatform\Doctrine\Orm\Paginator;
 use ApiPlatform\Symfony\EventListener\EventPriorities;
 use App\Entity\Volume;
 use App\Repository\VolumeRepository;
+use App\Security\ManagedJournals;
 use App\Security\Voter\PapersVoter;
 use Doctrine\Common\Collections\ArrayCollection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 
 readonly class VolumeSubscriber implements EventSubscriberInterface
 {
 
-    public function __construct(private AuthorizationCheckerInterface $authChecker, private VolumeRepository $volumeRepository, private LoggerInterface $logger)
+    public function __construct(private Security $security, private VolumeRepository $volumeRepository, private LoggerInterface $logger)
     {
 
     }
@@ -73,17 +74,24 @@ readonly class VolumeSubscriber implements EventSubscriberInterface
             array_map(static fn(Volume $volume): int => $volume->getVid(), $volumes)
         );
 
+        // the unpublished papers are only listed in the volumes of the journals managed by the secretaries,
+        // and in the volumes assigned to the editors
+        $managedJournal = ManagedJournals::managedJournal($this->security);
+        $assignedVolumes = $managedJournal === null ?
+            $this->volumeRepository->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
+
         foreach ($volumes as $volume) {
-            $this->processVolume($volume, $sortedPapers[$volume->getVid()] ?? []);
+            $isManaged = ManagedJournals::isManaged($managedJournal, $volume->getRvid()) || in_array($volume->getVid(), $assignedVolumes, true);
+            $this->processVolume($volume, $sortedPapers[$volume->getVid()] ?? [], $isManaged);
         }
     }
 
-    private function processVolume(Volume $volume, array $sortedPapers): void
+    private function processVolume(Volume $volume, array $sortedPapers, bool $isManaged): void
     {
         $privateCollection = $sortedPapers['privateCollection'] ?? new ArrayCollection();
         $publicCollection = $sortedPapers['publicCollection'] ?? new ArrayCollection();
 
-        if ($this->authChecker->isGranted('ROLE_SECRETARY', $volume)) {
+        if ($isManaged) {
             $papersCollection = new ArrayCollection(array_merge($privateCollection->toArray(), $publicCollection->toArray()));
             $volume
                 ->setPapers($papersCollection)

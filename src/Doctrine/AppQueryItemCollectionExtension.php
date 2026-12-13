@@ -19,6 +19,7 @@ use App\Entity\UserAssignment;
 use App\Entity\UserRoles;
 use App\Entity\Volume;
 use App\Exception\ResourceNotFoundException;
+use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Doctrine\ORM\Query\Expr\Andx;
 use Doctrine\ORM\QueryBuilder;
@@ -64,7 +65,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
             $context['filters']['rvid'] = $journal->getRvid();
         }
 
-        $this->addWhere($queryBuilder, $resourceClass, $operation, $context);
+        $this->addWhere($queryBuilder, $resourceClass, $context);
     }
 
     public function applyToItem(
@@ -78,11 +79,11 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_ITEM] = true;
 
-        $this->addWhere($queryBuilder, $resourceClass, $operation, $context);
+        $this->addWhere($queryBuilder, $resourceClass, $context);
     }
 
     /** @param array<string, mixed> $context */
-    private function addWhere(QueryBuilder $queryBuilder, string $resourceClass, ?Operation $operation, array $context): void
+    private function addWhere(QueryBuilder $queryBuilder, string $resourceClass, array $context): void
     {
         $alias = $queryBuilder->getRootAliases()[0];
 
@@ -90,7 +91,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         $currentUser = $this->security->getUser();
 
         if ($currentUser?->getCurrentJournalID()) {
-            $this->privateAccessProcess($queryBuilder, $alias, $resourceClass, $currentUser, $operation, $context);
+            $this->privateAccessProcess($queryBuilder, $alias, $resourceClass, $currentUser, $context);
         } else {
             $this->publicAccessProcess($queryBuilder, $alias, $resourceClass, $context);
         }
@@ -184,7 +185,6 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         string       $alias,
         string       $resourceClass,
         User         $currentUser,
-        ?Operation   $operation,
         array        $context
     ): void
     {
@@ -198,15 +198,45 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         } elseif ($resourceClass === Paper::class) {
             $this->privatePaperAccess($queryBuilder, $alias, $currentUser, $context);
         } elseif ($resourceClass === Volume::class || $resourceClass === Section::class) {
-            if (!$this->security->isGranted('ROLE_EDITOR')) {
-                $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
-            } elseif ($this->isJournalListOperation($operation)) {
-                // replaces the previous conditions: the editors read every volume (section) of their journal
-                $queryBuilder
-                    ->where("$alias.rvid= :rvId")
-                    ->setParameter('rvId', $currentUser->getCurrentJournalID());
-            }
+            $this->privateVolumeSectionAccess($queryBuilder, $alias, $resourceClass, $context);
         }
+    }
+
+    /**
+     * Volumes (sections) read by a connected user, as in Episciences (gpl): those of the offline mode, and,
+     * with all their papers, every volume (section) of the journal of the token for the secretaries (and the
+     * roles above, EPI administrators included), those they are assigned to as editor for the editors. The roles
+     * only apply to the journal of the token: the other journals are read as in offline mode.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function privateVolumeSectionAccess(QueryBuilder $queryBuilder, string $alias, string $resourceClass, array $context): void
+    {
+        $managedJournal = ManagedJournals::managedJournal($this->security);
+        $editor = $managedJournal === null ? ManagedJournals::assignableEditor($this->security) : null;
+
+        if ($managedJournal !== null) {
+            $queryBuilder
+                ->andWhere($queryBuilder->expr()->orX("$alias.rvid = :managedRvId", 'papers_a1.status = :published'))
+                ->setParameter('managedRvId', $managedJournal)
+                ->setParameter('published', Paper::STATUS_PUBLISHED);
+        } elseif ($editor instanceof User) {
+            [$identifier, $item] = $resourceClass === Volume::class ? ['vid', UserAssignment::ITEM_VOLUME] : ['sid', UserAssignment::ITEM_SECTION];
+            $expr = $queryBuilder->expr();
+
+            $queryBuilder
+                ->andWhere($expr->orX(
+                    'papers_a1.status = :published',
+                    $expr->in("$alias.$identifier", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
+                ))
+                ->setParameter('published', Paper::STATUS_PUBLISHED);
+
+            ManagedJournals::setAssignedItemsParameters($queryBuilder, $item, $editor);
+        } else {
+            $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
+        }
+
+        $this->andWhereRequestedJournal($queryBuilder, $alias, $context);
     }
 
     /**
@@ -523,20 +553,6 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         if ($rvId) {
             $queryBuilder->andWhere("$alias.rvid = :rvId")->setParameter('rvId', $rvId);
         }
-    }
-
-    /**
-     * Whether the operation lists the volumes (sections) of the journal, which the editors read whole.
-     */
-    private function isJournalListOperation(?Operation $operation): bool
-    {
-        if (!$operation instanceof HttpOperation) {
-            return false;
-        }
-
-        $uriTemplate = (string)$operation->getUriTemplate();
-
-        return str_starts_with($uriTemplate, Volume::DEFAULT_URI_TEMPLATE) || str_starts_with($uriTemplate, Section::DEFAULT_URI_TEMPLATE);
     }
 
     /** @param array<string, mixed> $context */

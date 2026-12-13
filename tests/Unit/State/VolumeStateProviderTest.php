@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\Pagination\Pagination;
 use App\Doctrine\CollectionItemCounter;
 use App\Doctrine\UnpaginatedCollectionLimitExtension;
+use App\Entity\User;
 use App\Entity\Volume;
 use App\Repository\VolumeRepository;
 use App\State\VolumeStateProvider;
@@ -68,6 +69,53 @@ class VolumeStateProviderTest extends TestCase
     public function testVolumeIsSearchedInAllJournalsWithoutJournal(): void
     {
         $this->assertCriteria([], ['vid' => 1083]);
+    }
+
+    /**
+     * The role of the token only opens the unpublished volumes of its journal, EPI administrators included,
+     * or the volumes assigned to the editor
+     */
+    #[TestWith([['ROLE_MEMBER'], null, []])]
+    #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], null, [7]])]
+    #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 8, []])]
+    #[TestWith([['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY', 'ROLE_EPIADMIN'], 8, []])]
+    public function testTheManagedJournalsArePassedToTheRepository(array $roles, ?int $managedJournal, array $assignedVolumes): void
+    {
+        $user = new User();
+        $user->setCurrentJournalID(8);
+
+        $security = $this->createStub(Security::class);
+        $security->method('getUser')->willReturn($user);
+        $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, $roles, true));
+
+        $volumeRepository = $this->createMock(VolumeRepository::class);
+        // the volumes assigned to the user as editor, read only when they do not manage the journal
+        $volumeRepository->method('findAssignedEditorVolumeIds')->willReturnCallback(
+            static fn(?User $editor): array => $editor instanceof User && in_array('ROLE_GUEST_EDITOR', $roles, true) ? [7] : []
+        );
+        $volumeRepository->expects($this->once())->method('findOneByWithContext')
+            ->with(['vid' => 1083], null, $this->callback(static fn(array $context): bool =>
+                $context[VolumeRepository::MANAGED_JOURNAL_FILTER] === $managedJournal &&
+                $context[VolumeRepository::ASSIGNED_VOLUMES_FILTER] === $assignedVolumes
+            ))
+            ->willReturn(null);
+
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturn($volumeRepository);
+
+        $pagination = new Pagination();
+
+        $provider = new VolumeStateProvider(
+            $entityManager,
+            $this->createStub(LoggerInterface::class),
+            $pagination,
+            $security,
+            new UnpaginatedCollectionLimitExtension($pagination, $this->createStub(ManagerRegistry::class), new RequestStack(), $this->createStub(CollectionItemCounter::class))
+        );
+
+        $operation = new Get(class: Volume::class);
+
+        $provider->provide($operation, ['vid' => 1083], ['operation' => $operation, 'filters' => []]);
     }
 
     #[TestWith(['0'])]

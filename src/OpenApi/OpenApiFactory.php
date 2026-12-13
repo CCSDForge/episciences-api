@@ -64,7 +64,6 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
     ];
 
     public const string NOTE_PAPERS_MANAGE = 'Confidential field: only returned to the users allowed to manage the paper (`papers_manage` voter).';
-    public const string NOTE_ROLE_SECRETARY = 'Confidential field: only returned to the editorial secretaries (ROLE_SECRETARY).';
     public const string NOTE_ROLE_MEMBER = 'Confidential field: only returned to the authenticated members (ROLE_MEMBER).';
     public const string NOTE_ROLE_EPIADMIN = 'Confidential field: only returned to the EPI administrators (ROLE_EPIADMIN).';
     public const string NOTE_JOURNAL_SETTINGS = 'Confidential field: only returned to the chief editors, the administrators and the editorial secretaries of the journal (JWT of this journal), and to the EPI administrators (ROLE_EPIADMIN).';
@@ -87,10 +86,10 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
             'conflicts' => self::NOTE_PAPERS_MANAGE,
         ],
         'Volume' => [
-            'settings' => self::NOTE_ROLE_SECRETARY,
+            'settings' => self::NOTE_JOURNAL_SETTINGS,
         ],
         'Section' => [
-            'settings' => self::NOTE_ROLE_SECRETARY,
+            'settings' => self::NOTE_JOURNAL_SETTINGS,
         ],
         'User' => [
             'username' => self::NOTE_ROLE_MEMBER,
