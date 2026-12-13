@@ -39,7 +39,8 @@ class SectionPapersSerializationTest extends KernelTestCase
         $section->setRvid(3);
 
         foreach ([1 => Paper::STATUS_OBSOLETE, 2 => Paper::STATUS_PUBLISHED, 3 => Paper::STATUS_SUBMITTED] as $docId => $status) {
-            $section->addPaper(new Paper()->setDocid($docId)->setPaperid(1)->setRvid(3)->setStatus($status));
+            $section->addPaper(new Paper()->setDocid($docId)->setPaperid(1)->setRvid(3)->setStatus($status)
+                ->setPublicationDate($status === Paper::STATUS_PUBLISHED ? new \DateTime('2024-03-01') : null));
         }
 
         /** @var NormalizerInterface $serializer */

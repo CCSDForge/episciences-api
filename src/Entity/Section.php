@@ -252,12 +252,21 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
      * AppQueryItemCollectionExtension, and a WHERE condition on them would also leave out the sections without
      * papers or with obsolete versions only, which Episciences lists.
      *
+     * Sorted here too: the joined papers have no order (the association has none and the query only sorts the
+     * sections), so MySQL could return them in any order. Unlike the volumes, the sections have no position: the
+     * papers are listed as in Episciences (Episciences_Section::loadIndexedPapers()), the latest published first,
+     * then the latest version (docid); the unpublished papers, without publication date, last.
+     *
      * @return \Doctrine\Common\Collections\Collection<int, \App\Entity\Paper>
      */
     public function getPapers(): Collection
     {
-        // reindexed: the serialized papers stay a list
-        return new ArrayCollection(array_values($this->papers->filter(static fn(Paper $paper): bool => $paper->getStatus() !== Paper::STATUS_OBSOLETE)->toArray()));
+        $papers = $this->papers->filter(static fn(Paper $paper): bool => $paper->getStatus() !== Paper::STATUS_OBSOLETE)->toArray();
+
+        usort($papers, static fn(Paper $a, Paper $b): int => [$b->getPublicationDate() !== null, $b->getPublicationDate(), $b->getDocid()] <=> [$a->getPublicationDate() !== null, $a->getPublicationDate(), $a->getDocid()]);
+
+        // a list: the serialized papers stay a JSON array
+        return new ArrayCollection($papers);
     }
 
     /**

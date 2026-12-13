@@ -72,10 +72,33 @@ class SectionTest extends TestCase
         $section = new Section();
 
         foreach ([1 => Paper::STATUS_OBSOLETE, 2 => Paper::STATUS_PUBLISHED, 3 => Paper::STATUS_OBSOLETE, 4 => Paper::STATUS_SUBMITTED] as $docId => $status) {
-            $section->addPaper(new Paper()->setDocid($docId)->setStatus($status));
+            $section->addPaper(new Paper()->setDocid($docId)->setStatus($status)
+                ->setPublicationDate($status === Paper::STATUS_PUBLISHED ? new \DateTime('2024-03-01') : null));
         }
 
         self::assertSame([2, 4], array_map(static fn(Paper $paper): int => $paper->getDocid(), $section->getPapers()->toArray()));
         self::assertSame(1, $section->setTotalPublishedArticles()->getTotalPublishedArticles());
+    }
+
+    public function testThePapersAreListedTheLatestPublishedFirst(): void
+    {
+        $section = new Section();
+
+        foreach ([
+            1 => '2024-03-01 10:00:00',
+            2 => null,
+            3 => '2025-01-15 08:00:00',
+            4 => '2024-03-01 10:00:00',
+            5 => null,
+            6 => '2023-07-20 12:00:00',
+        ] as $docId => $publicationDate) {
+            $section->addPaper(new Paper()
+                ->setDocid($docId)
+                ->setStatus($publicationDate === null ? Paper::STATUS_SUBMITTED : Paper::STATUS_PUBLISHED)
+                ->setPublicationDate($publicationDate === null ? null : new \DateTime($publicationDate)));
+        }
+
+        // same publication date: the latest version (docid) first; the unpublished papers last
+        self::assertSame([3, 4, 1, 6, 5, 2], array_map(static fn(Paper $paper): int => $paper->getDocid(), $section->getPapers()->toArray()));
     }
 }
