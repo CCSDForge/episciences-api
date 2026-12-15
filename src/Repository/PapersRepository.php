@@ -99,6 +99,54 @@ class PapersRepository extends ServiceEntityRepository
     }
 
     /**
+     * Identifiers (docid) of the latest versions of the papers the user submitted at least one version of, in the
+     * given journal (every journal when null), in ascending order. The latest version is the one of the latest date,
+     * then of the latest docid, as findLatestVersion(); it may have been submitted by another account (e.g. a
+     * published version submitted by the journal staff): the author still gets their paper, once. Reads the
+     * identifiers only, not the papers.
+     *
+     * @return list<int>
+     */
+    public function findLatestDocIdsBySubmitter(int $uid, ?int $rvId = null): array
+    {
+        $em = $this->getEntityManager();
+
+        $submitted = $em->createQueryBuilder()
+            ->select('submitted.paperid')
+            ->from(Paper::class, 'submitted')
+            ->where('IDENTITY(submitted.user) = :uid')
+            ->andWhere('submitted.paperid IS NOT NULL');
+
+        $newerVersion = $em->createQueryBuilder()
+            ->select('newerVersion.docid')
+            ->from(Paper::class, 'newerVersion')
+            ->where('newerVersion.paperid = latest.paperid')
+            ->andWhere('newerVersion.when > latest.when OR (newerVersion.when = latest.when AND newerVersion.docid > latest.docid)');
+
+        $qb = $this->createQueryBuilder('latest');
+        $expr = $qb->expr();
+
+        $qb->select('latest.docid')
+            ->where($expr->orX(
+                // a paper without paperid has a single version
+                'latest.paperid IS NULL AND IDENTITY(latest.user) = :uid',
+                $expr->andX(
+                    $expr->in('latest.paperid', $submitted->getDQL()),
+                    $expr->not($expr->exists($newerVersion->getDQL()))
+                )
+            ))
+            ->setParameter('uid', $uid)
+            ->orderBy('latest.docid', 'ASC');
+
+        // the versions of a paper belong to the same journal
+        if ($rvId !== null) {
+            $qb->andWhere('latest.rvid = :rvId')->setParameter('rvId', $rvId);
+        }
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+    }
+
+    /**
      * @param QueryBuilder $qb
      * @param array $filters
      * @param string $date

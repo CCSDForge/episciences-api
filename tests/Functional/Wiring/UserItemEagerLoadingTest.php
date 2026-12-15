@@ -12,13 +12,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * GET /api/users/{uid}: the papers and news of the user are rendered as IRIs only, they must not be fetch-joined
- * by the eager loading of API Platform. Joined with the roles of the user, they multiplied the rows of the item
- * query (roles x papers), each row repeating the DOCUMENT column of the paper. Needs no database.
+ * GET /api/users/{uid}: the news of the user are rendered as IRIs only, they must not be fetch-joined by the eager
+ * loading of API Platform. Joined with the roles of the user, a to-many relation multiplies the rows of the item
+ * query (roles x papers, each row repeating the DOCUMENT of the paper, before the papers were set from their
+ * identifiers by SetUserPapersSubscriber). Needs no database.
  */
 class UserItemEagerLoadingTest extends KernelTestCase
 {
-    public function testThePapersAndNewsOfTheUserItemAreNotFetchJoined(): void
+    public function testTheToManyRelationsOfTheUserItemAreNotFetchJoined(): void
     {
         self::bootKernel();
         $container = static::getContainer();

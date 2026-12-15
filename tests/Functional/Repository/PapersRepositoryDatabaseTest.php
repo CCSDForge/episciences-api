@@ -125,6 +125,41 @@ class PapersRepositoryDatabaseTest extends TestCase
     }
 
     /**
+     * The papers of a submitter (GET /api/me, GET /api/users/{uid}): one docid by paper, its latest version, in the
+     * journal of the token, or in every journal without journal; ascending docids.
+     */
+    public function testASubmitterGetsTheLatestVersionOfEachPaperOfTheJournal(): void
+    {
+        $connection = $this->entityManager->getConnection();
+
+        foreach ([7, 3, 1, 2] as $docId) { // 1 and 2: two versions of paper 1; 7: another journal
+            $connection->update(Paper::TABLE, ['UID' => 42], ['DOCID' => $docId]);
+        }
+
+        // a paper without paperid has a single version
+        $this->insertPaper(['DOCID' => 30, 'PAPERID' => null, 'RVID' => self::RVID, 'UID' => 42, 'STATUS' => Paper::STATUS_SUBMITTED, 'SUBMISSION_DATE' => '2024-01-01 10:00:00', 'WHEN' => '2024-01-01 10:00:00']);
+
+        $this->assertSame([2, 3, 30], $this->repository->findLatestDocIdsBySubmitter(42, self::RVID));
+        $this->assertSame([7], $this->repository->findLatestDocIdsBySubmitter(42, self::OTHER_RVID));
+        $this->assertSame([2, 3, 7, 30], $this->repository->findLatestDocIdsBySubmitter(42));
+        $this->assertSame([], $this->repository->findLatestDocIdsBySubmitter(43, self::RVID));
+    }
+
+    /**
+     * Versions submitted by several accounts (e.g. the published version submitted by the journal staff): the
+     * author of the first versions gets the latest version of the paper, as the account that submitted it.
+     */
+    public function testTheAuthorGetsTheLatestVersionSubmittedByAnotherAccount(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $connection->update(Paper::TABLE, ['UID' => 50], ['DOCID' => 13]); // paper 11, version 1: the author
+        $connection->update(Paper::TABLE, ['UID' => 51], ['DOCID' => 14]); // paper 11, latest version: another account
+
+        $this->assertSame([14], $this->repository->findLatestDocIdsBySubmitter(50, self::VERSIONS_RVID));
+        $this->assertSame([14], $this->repository->findLatestDocIdsBySubmitter(51, self::VERSIONS_RVID));
+    }
+
+    /**
      * Two versions of the same date: the latest is the one of the latest docid (as the paper lists), not an arbitrary one
      */
     public function testTheLatestVersionOfTheSameDateIsTheLatestDocid(): void

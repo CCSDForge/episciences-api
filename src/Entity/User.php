@@ -331,12 +331,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
     private Collection $userRoles;
 
 
-    // Rendered as IRIs only: not fetch-joined by the eager loading of API Platform (force_eager), which
-    // multiplied the rows of GET /users/{uid} (roles x papers), each row repeating the DOCUMENT of the paper
-    #[ORM\OneToMany(mappedBy: "user", targetEntity: Paper::class)]
+    /**
+     * IRIs of the papers the user submitted at least one version of, one by paper (its latest version), in the
+     * journal of the token (every journal without journal), set by SetUserPapersSubscriber from their identifiers
+     * only: not a Doctrine relation, which loaded every paper of the user (DOCUMENT included) to render IRIs,
+     * and multiplied the rows of GET /users/{uid} once fetch-joined with the roles.
+     *
+     * @var list<string>
+     */
     #[Groups(['read:User', 'read:Me'])]
-    #[ApiProperty(fetchEager: false)]
-    private Collection $papers;
+    #[ApiProperty(
+        description: 'IRIs of the papers the user submitted a version of, in the journal of the token: one by paper, its latest version',
+        jsonldContext: ['@type' => '@id'],
+        schema: ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'iri-reference', 'example' => '/api/papers/1']]
+    )]
+    private array $papers = [];
 
     #[Groups(['read:User', 'read:Me'])]
     #[ApiProperty(description: 'Picture of the user (data URI)')]
@@ -347,7 +356,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
      */
     #[ORM\OneToMany(mappedBy: 'creator', targetEntity: News::class)]
     #[Groups(['read:User', 'read:Me'])]
-    #[ApiProperty(fetchEager: false)] // IRIs only, as $papers
+    // Rendered as IRIs only: not fetch-joined by the eager loading of API Platform (force_eager), which
+    // multiplied the rows of GET /users/{uid} (roles x news)
+    #[ApiProperty(fetchEager: false)]
     private Collection $news;
     #[Groups(['read:Boards'])]
     #[ApiProperty(schema: [
@@ -365,7 +376,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
     public function __construct(array $options = [])
     {
         $this->userRoles = new ArrayCollection();
-        $this->papers = new ArrayCollection();
         $this->news = new ArrayCollection();
 
         $this->setOptions($options);
@@ -613,30 +623,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
 
 
     /**
-     * @return \Doctrine\Common\Collections\Collection<int, \App\Entity\Paper>
+     * @return list<string>
      */
-    public function getPapers(): Collection
+    public function getPapers(): array
     {
         return $this->papers;
     }
 
-    public function addPaper(Paper $paper): self
+    /**
+     * @param list<string> $papers IRIs of the papers
+     */
+    public function setPapers(array $papers): self
     {
-        if (!$this->papers->contains($paper)) {
-            $this->papers[] = $paper;
-            $paper->setUser($this);
-        }
-
-        return $this;
-    }
-
-    public function removePaper(Paper $paper): self
-    {
-        // set the owning side to null (unless already changed)
-        if ($this->papers->removeElement($paper) && $paper->getUser() === $this) {
-            $paper->setUser(null);
-        }
-
+        $this->papers = $papers;
         return $this;
     }
 
