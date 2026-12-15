@@ -69,6 +69,36 @@ class PapersRepository extends ServiceEntityRepository
     }
 
     /**
+     * The docid of the published version of a paper, given by the docid of any of its versions or by its paperid
+     * (the docid of its first version), null when none is published: Episciences_PapersManager::getPublishedPaperId()
+     * in the gpl, used to redirect from a version the user may not read (redirectFromUnpublishedVersion()).
+     */
+    public function findPublishedDocId(int $docIdOrPaperId): ?int
+    {
+        // the paper of the requested version; an identifier which is not a docid is taken as a paperid
+        $paperId = $this->createQueryBuilder('version')
+            ->select('version.paperid')
+            ->where('version.docid = :docId')
+            ->setParameter('docId', $docIdOrPaperId)
+            ->getQuery()
+            ->getOneOrNullResult()['paperid'] ?? $docIdOrPaperId;
+
+        // a paper has a single published version; the latest one is kept if the data hold several
+        $published = $this->createQueryBuilder('published')
+            ->select('published.docid')
+            ->where('published.paperid = :paperId')
+            ->andWhere('published.status = :published')
+            ->setParameter('paperId', (int)$paperId)
+            ->setParameter('published', Paper::STATUS_PUBLISHED)
+            ->orderBy('published.docid', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $published === null ? null : (int)$published['docid'];
+    }
+
+    /**
      * @param QueryBuilder $qb
      * @param array $filters
      * @param string $date

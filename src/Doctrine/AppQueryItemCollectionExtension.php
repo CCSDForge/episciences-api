@@ -479,16 +479,9 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     private function andWherePublished(QueryBuilder $queryBuilder, string $statusField, string $resourceClass, bool $withAccepted = false): void
     {
         $alias = $queryBuilder->getRootAliases()[0];
-        $parameters = $queryBuilder->getParameters()->getValues();
 
-        if ($parameters !== [] && $resourceClass === Paper::class) {
-            // a paper is also found by its paperid: the first parameter is the requested docid
-            $docId = $parameters[array_key_first($parameters)]->getValue();
-
-            if ($docId) {
-                $queryBuilder->orWhere("$alias.paperid = :paperId")->setParameter('paperId', $docId);
-            }
-        }
+        // A paper read by its paperid, or by a version the user may not read, is replaced by its published version
+        // in PaperItemProvider, in both modes: no condition on the paperid here.
 
         if ($withAccepted) {
             $this->andOrExp($queryBuilder, $statusField, [...Paper::STATUS_ACCEPTED, Paper::STATUS_PUBLISHED]);
