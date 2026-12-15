@@ -331,8 +331,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
     private Collection $userRoles;
 
 
+    // Rendered as IRIs only: not fetch-joined by the eager loading of API Platform (force_eager), which
+    // multiplied the rows of GET /users/{uid} (roles x papers), each row repeating the DOCUMENT of the paper
     #[ORM\OneToMany(mappedBy: "user", targetEntity: Paper::class)]
     #[Groups(['read:User', 'read:Me'])]
+    #[ApiProperty(fetchEager: false)]
     private Collection $papers;
 
     #[Groups(['read:User', 'read:Me'])]
@@ -344,6 +347,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
      */
     #[ORM\OneToMany(mappedBy: 'creator', targetEntity: News::class)]
     #[Groups(['read:User', 'read:Me'])]
+    #[ApiProperty(fetchEager: false)] // IRIs only, as $papers
     private Collection $news;
     #[Groups(['read:Boards'])]
     #[ApiProperty(schema: [
