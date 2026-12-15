@@ -23,7 +23,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * paper first when sorted by date DESC); with no sort at all, OrderExtension has already
  * sorted on the identifier.
  *
- * Applied after the filters (OrderFilter, -16) and API Platform's OrderExtension (-32), which
+ * Applied after the filters (ParameterExtension, -16) and API Platform's OrderExtension (-32), which
  * add the requested and default sorts, and before the pagination (-64) and the cap of the
  * unpaginated collections (-100), which run the query.
  */

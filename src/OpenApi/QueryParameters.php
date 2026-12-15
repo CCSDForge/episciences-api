@@ -30,7 +30,7 @@ final class QueryParameters
 
     public const array INTEGERS = ['type' => 'array', 'items' => self::INTEGER];
 
-    /** Descriptions of the parameters of the search filters (#[ApiFilter]), which have none, by property */
+    /** Descriptions of the filter parameters declared as QueryParameter, which have no meaningful one, by property */
     public const array FILTER_DESCRIPTIONS = [
         'rvid' => 'Journal identifier',
         'doi' => 'DOI of the paper',
