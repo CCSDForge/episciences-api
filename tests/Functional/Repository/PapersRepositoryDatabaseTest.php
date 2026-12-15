@@ -257,7 +257,7 @@ class PapersRepositoryDatabaseTest extends TestCase
     }
 
     /**
-     * @param array<string, int|string> $values
+     * @param array<string, int|string|null> $values
      */
     private function insertPaper(array $values): void
     {
