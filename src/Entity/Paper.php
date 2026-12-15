@@ -379,7 +379,7 @@ class Paper implements UserOwnedInterface
     private ?DateTime $publicationDate = null;
 
 
-    #[ORM\ManyToOne(targetEntity: User::class, inversedBy: 'papers')]
+    #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'UID', referencedColumnName: 'UID', nullable: false)]
     #[groups(
         [

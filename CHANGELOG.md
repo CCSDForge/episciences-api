@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Papers: the raw metadata of the repository (`RECORD` column), never returned by the API, is no longer loaded with the papers. Responses are unchanged.
 - JSON-LD responses are faster on large collections: the metadata of the resources are read from the cache instead of being computed again for each item (e.g. `GET /api/papers/?pagination=false`, 1000 papers: about half the time). Responses are unchanged.
+- `GET /api/users/{uid}`: the papers and news of the user, returned as IRIs, are no longer loaded in the same query as their roles, which multiplied the rows read for the users with many papers and roles. Responses are unchanged.
+- `GET /api/me` and `GET /api/users/{uid}`: `papers` now lists each paper the user submitted a version of once, as its latest version, also when that version was submitted by another account (e.g. a published version submitted by the journal staff); it listed every version they submitted. Only the papers of the journal of the token are listed (those of every journal for a token without journal); it listed their papers in every journal. The list is built from the identifiers of the papers instead of loading them. The format is unchanged (IRIs of the papers).
 - Journals: their settings are only loaded when they are read, instead of with every journal. The collections holding journals (e.g. the papers, each with its journal) no longer load the settings of all their journals (`GET /api/papers/?pagination=false`, 1000 papers: about 20 % faster). Responses are unchanged.
 
 ## v1.4.0 - 2026-11-25
