@@ -4,12 +4,14 @@ namespace App\Entity;
 
 use App\OpenApi\OpenApiSchemas;
 use App\OpenApi\QueryParameters;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\Validator\Constraints\Type;
+use App\Metadata\SingleValueQueryParametersResourceMetadataCollectionFactory;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use App\AppConstants;
@@ -24,10 +26,9 @@ use Symfony\Component\Serializer\Annotation\Groups;
 #[ORM\Entity(repositoryClass: NewsRepository::class)]
 
 #[ApiResource(
-    uriTemplate: '/news/',
     operations: [
         new GetCollection(
-
+            uriTemplate: '/news/',
             openapi: new OpenApiOperation(
                 summary: 'List of News',
                 description: 'Retrieve a list of news published by the journals, sorted in descending order of creation (most recent first). Can be filtered by the year of creation.',
@@ -36,19 +37,19 @@ use Symfony\Component\Serializer\Annotation\Groups;
                 ]
             ),
             order: ['date_creation' => AppConstants::ORDER_DESC],
-
             normalizationContext: [
                 'groups' => ['read:News:Collection']
-            ]
-
+            ],
+            parameters: [
+                // A single journal code: a list is rejected with a 422, as the other parameters of a single value
+                'rvcode' => new QueryParameter(
+                    filter: new ExactFilter(),
+                    property: 'rvcode',
+                    constraints: [new Type('string')],
+                    extraProperties: [SingleValueQueryParametersResourceMetadataCollectionFactory::SINGLE_VALUE => true],
+                ),
+            ],
         ),
-    ],
-
-)]
-
-#[ApiResource(
-    uriTemplate: '/news/{id}',
-    operations: [
         new Get(
             uriTemplate: '/news/{id}',
             openapi: new OpenApiOperation(
@@ -62,20 +63,11 @@ use Symfony\Component\Serializer\Annotation\Groups;
     ],
 )]
 
-#[ApiFilter(
-    SearchFilter::class,
-    properties: self::FILTERS
-)]
 class News
 {
     public const TABLE = 'news';
     public const string VISIBILITY_PUBLIC = 'public';
     public const string VISIBILITY_PRIVATE = 'private';
-
-    public const FILTERS = [
-        'rvcode' => AppConstants::FILTER_TYPE_EXACT,
-        'news_code' => AppConstants::FILTER_TYPE_EXACT,
-    ];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

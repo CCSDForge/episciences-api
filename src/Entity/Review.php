@@ -39,8 +39,9 @@ use App\Entity\IndexingDatabase;
 #[ORM\Table(name: self::TABLE)]
 #[ORM\UniqueConstraint(name: 'U_CODE', columns: ['CODE'])]
 #[ORM\Entity(repositoryClass: ReviewRepository::class)]
+// A single #[ApiResource]: API Platform 5 renames the resources of a class declaring several of them
+// (Review2, Review3...), which would change the @type and the schemas of the journals
 #[ApiResource(
-    uriTemplate: self::URI_TEMPLATE . '{code}',
     operations: [
         new GetCollection(
             uriTemplate: self::URI_TEMPLATE . 'boards/{code}',
@@ -50,24 +51,19 @@ use App\Entity\IndexingDatabase;
                 description: 'Editorial board',
             ),
 
+            // The html format renders Swagger UI, which is not supported by operations served by a custom controller
+            formats: ['jsonld', 'json', 'xml'],
+            controller: BoardsController::class,
             normalizationContext: [
                 'groups' => ['read:Boards'],
                 'serialize_null' => true
             ],
+            // The controller returns a public view of the board members
+            output: BoardMember::class,
             read: false,
         ),
-    ],
-    // The html format renders Swagger UI, which is not supported by operations served by a custom controller
-    formats: ['jsonld', 'json', 'xml'],
-    controller: BoardsController::class,
-    // The controller returns a public view of the board members
-    output: BoardMember::class
-
-)]
-#[ApiResource(
-    uriTemplate: '/feed/rss/{code}',
-    operations: [
         new GetCollection(
+            uriTemplate: '/feed/rss/{code}',
             openapi: new OpenApiOperation(
                 tags: ['Feed'],
                 responses: [
@@ -86,18 +82,12 @@ use App\Entity\IndexingDatabase;
                 'groups' => ['read:Feed'],
                 'serialize_null' => true
             ],
+            formats: ['xml' => ['text/xml', 'application/xml']],
+            controller: FeedController::class,
             read: false,
-
         ),
-    ],
-    formats: ['xml' => ['text/xml', 'application/xml']],
-    controller: FeedController::class
-
-)]
-#[ApiResource(
-    uriTemplate: '/feed/atom/{code}',
-    operations: [
         new GetCollection(
+            uriTemplate: '/feed/atom/{code}',
             openapi: new OpenApiOperation(
                 tags: ['Feed'],
                 responses: [
@@ -116,14 +106,10 @@ use App\Entity\IndexingDatabase;
                 'groups' => ['read:Feed'],
                 'serialize_null' => true
             ],
+            formats: ['xml' => ['text/xml', 'application/xml']],
+            controller: FeedController::class,
             read: false,
         ),
-    ],
-    formats: ['xml' => ['text/xml', 'application/xml']],
-    controller: FeedController::class
-)]
-#[ApiResource(
-    operations: [
         new Get(
             uriTemplate: self::URI_TEMPLATE . '{code}',
             openapi: new OpenApiOperation(
@@ -147,6 +133,9 @@ use App\Entity\IndexingDatabase;
                 summary: 'All Journals',
                 description: 'Retrieves the collection of active journals',
             ),
+            paginationEnabled: true,
+            paginationItemsPerPage: 10,
+            paginationMaximumItemsPerPage: 30,
             normalizationContext: [
                 'groups' => ['read:Reviews'],
                 'serialize_null' => true
@@ -421,20 +410,8 @@ use App\Entity\IndexingDatabase;
             name: AppConstants::APP_CONST['custom_operations']['items']['review'][4],
             provider: ReviewStatsDataProvider::class,
         ),
-    ],
-
-    denormalizationContext: ['groups' => ['write:Review']],
-    openapi: new OpenApiOperation(),
-    paginationEnabled: true,
-    paginationItemsPerPage: 10,
-    paginationMaximumItemsPerPage: 30
-
-)]
-
-#[ApiResource(
-    uriTemplate: self::URI_TEMPLATE . 'indexing-database/{code}',
-    operations: [
         new GetCollection(
+            uriTemplate: self::URI_TEMPLATE . 'indexing-database/{code}',
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['review']],
                 summary: 'Indexing Databases',
@@ -444,13 +421,15 @@ use App\Entity\IndexingDatabase;
                 'groups' => ['read:IndexingDatabases'],
                 'serialize_null' => true
             ],
+            // The html format renders Swagger UI, which is not supported by operations served by a custom controller
+            formats: ['jsonld', 'json', 'xml'],
+            controller: IndexingDatabaseController::class,
+            output: IndexingDatabase::class,
             read: false,
         ),
     ],
-    // The html format renders Swagger UI, which is not supported by operations served by a custom controller
-    formats: ['jsonld', 'json', 'xml'],
-    controller: IndexingDatabaseController::class,
-    output: IndexingDatabase::class
+    denormalizationContext: ['groups' => ['write:Review']],
+    openapi: new OpenApiOperation(),
 )]
 
 

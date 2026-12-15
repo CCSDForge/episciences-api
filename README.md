@@ -177,7 +177,7 @@ make docker-test
 # Run tests with HTML coverage (Docker)
 make docker-test-coverage # Report generated at coverage/index.html
 
-# Run tests locally (requires local PHP 8.4+ setup)
+# Run tests locally (requires local PHP 8.5.13+ setup)
 make test
 make test-unit          # Unit tests only
 make cov                # Local tests with coverage (requires Xdebug or PCOV)

@@ -30,7 +30,7 @@ final class QueryParameters
 
     public const array INTEGERS = ['type' => 'array', 'items' => self::INTEGER];
 
-    /** Descriptions of the parameters of the search filters (#[ApiFilter]), which have none, by property */
+    /** Descriptions of the filter parameters declared as QueryParameter, which have no meaningful one, by property */
     public const array FILTER_DESCRIPTIONS = [
         'rvid' => 'Journal identifier',
         'doi' => 'DOI of the paper',
@@ -45,6 +45,9 @@ final class QueryParameters
         'page_code' => 'Code of the page (e.g. about, for-authors)',
         'userRoles.rvid' => 'Journal identifier: the users having a role in this journal',
     ];
+
+    /** Filters of identifiers declared as QueryParameter without schema, documented with integer values */
+    public const array INTEGER_FILTERS = ['rvid', 'paperid', 'docid', 'vid', 'sid', 'repoid', 'status', 'uid', 'userRoles.rvid'];
 
     /** Comparisons of the date filters (`property[comparison]`) */
     public const array DATE_COMPARISONS = [

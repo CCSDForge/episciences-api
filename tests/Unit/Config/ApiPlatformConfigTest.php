@@ -13,16 +13,20 @@ use Symfony\Component\Yaml\Yaml;
 class ApiPlatformConfigTest extends TestCase
 {
     /**
-     * The "hydra:" keys are written as is by App\Serializer\Normalizer\ApiCollectionNormalizer
-     * and App\OpenApi\OpenApiNormalizer: they require the prefix to be enabled.
+     * API Platform 5 defaults the "hydra:" JSON-LD prefix to false, which strips
+     * the "hydra:" prefix from the decorated collection output and breaks the
+     * custom ApiCollectionNormalizer (it reads "hydra:totalItems"/"hydra:member"
+     * and writes "hydra:totalPublishedArticles"/"hydra:range"). The migration
+     * keeps the "hydra:" prefix by restoring api_platform.serializer.hydra_prefix
+     * to true, so this setting must stay present and truthy.
      */
-    public function testHydraPrefixIsEnabled(): void
+    public function testHydraPrefixConfigIsEnabled(): void
     {
         $config = Yaml::parseFile(dirname(__DIR__, 3) . '/config/packages/api_platform.yaml');
 
         $this->assertTrue(
             $config['api_platform']['serializer']['hydra_prefix'] ?? false,
-            'api_platform.serializer.hydra_prefix must stay true: the "hydra:" keys are hardcoded in the normalizers.'
+            'api_platform.serializer.hydra_prefix must be true to keep the "hydra:" JSON-LD prefix.'
         );
     }
 }

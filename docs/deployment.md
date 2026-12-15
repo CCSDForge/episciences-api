@@ -46,7 +46,7 @@ deployment/ansible/
 ## Server Requirements
 
 Each server must have:
-- PHP 8.4 + `php8.4-fpm`, both 8.4.28 or later (`"php": "^8.4.28"` in `composer.json`; the earlier 8.4 releases have known vulnerabilities). An older PHP stops the application at the autoload (`vendor/composer/platform_check.php`), from the CLI and from PHP-FPM alike; check both runtimes before deploying: `php -v` and `php-fpm8.4 -v`
+- PHP 8.5 + `php8.5-fpm`, both 8.5.13 or later (`"php": "^8.5.13"` in `composer.json`; required by `roave/security-advisories`). An older PHP stops the application at the autoload (`vendor/composer/platform_check.php`), from the CLI and from PHP-FPM alike; check both runtimes before deploying: `php8.5 -v` and `php-fpm8.5 -v`. Apache must use the PHP-FPM 8.5 socket. Keep PHP 8.4 installed next to it until every environment runs a release requiring 8.5: an earlier release (or a rollback to it) still runs on 8.4
 - `composer` available in `$PATH`
 - `yarn` (v4) available in `$PATH`
 - Apache configured to serve from `{deploy_to}/current/public/`
@@ -57,7 +57,7 @@ The `example-user-deploy` user needs the following entries in `/etc/sudoers.d/ex
 
 ```
 Defaults:example-user-deploy !requiretty
-example-user-deploy ALL=(root) NOPASSWD: /bin/systemctl reload php8.4-fpm
+example-user-deploy ALL=(root) NOPASSWD: /bin/systemctl reload php8.5-fpm
 example-user-deploy ALL=(root) NOPASSWD: /bin/systemctl daemon-reload
 ```
 
@@ -164,5 +164,5 @@ When `deploy.yml` runs, Ansistrano:
    - Installs Yarn dependencies and builds frontend assets.
    - Warms up the Symfony cache.
 5. Updates the `current` symlink to the new release.
-6. Runs `hooks/after-symlink.yml`: reloads `php8.4-fpm` to flush opcache.
+6. Runs `hooks/after-symlink.yml`: reloads `php8.5-fpm` to flush opcache.
 7. Removes old releases, keeping the last 3.
