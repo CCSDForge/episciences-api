@@ -36,6 +36,7 @@ use App\OpenApi\QueryParameters;
                 summary: 'Consult a particular Section',
                 description: 'Consult a particular Section, including its papers, by its identifier (sid). Every section opens, even without published paper (its `papers` is then empty); the list only holds the sections with a published paper. ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
+                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // the section must belong to this journal
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
             ),

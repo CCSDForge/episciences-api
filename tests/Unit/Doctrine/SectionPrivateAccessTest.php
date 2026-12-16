@@ -14,6 +14,7 @@ use App\Entity\Review;
 use App\Entity\Section;
 use App\Entity\User;
 use App\Entity\UserAssignment;
+use App\Exception\ResourceNotFoundException;
 use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query\Expr;
@@ -224,6 +225,77 @@ class SectionPrivateAccessTest extends TestCase
         $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, $roles, true));
 
         return new SectionItemPapersExtension($security);
+    }
+
+    /**
+     * @param class-string $resourceClass
+     * @param array<string, mixed> $filters
+     */
+    private function itemQuery(string $resourceClass, array $filters, ?QueryBuilder $queryBuilder = null): QueryBuilder
+    {
+        $queryBuilder ??= $this->queryBuilder();
+
+        $this->extension(self::MEMBER)->applyToItem(
+            $queryBuilder,
+            $this->createMock(QueryNameGeneratorInterface::class),
+            $resourceClass,
+            ['sid' => 1],
+            new Get(),
+            ['filters' => $filters]
+        );
+
+        return $queryBuilder;
+    }
+
+    /**
+     * As a volume (VolumeStateProvider) and as in Episciences (SectionsManager::find($sid, RVID)), a section only
+     * opens in the requested journal: a section of another journal is not found.
+     */
+    public function testASectionOpensInTheRequestedJournalOnly(): void
+    {
+        $queryBuilder = $this->itemQuery(Section::class, ['rvcode' => 'dev']);
+
+        self::assertStringContainsString(self::REQUESTED_JOURNAL_CONDITION, $queryBuilder->getDQL());
+        self::assertSame(self::REQUESTED_JOURNAL, $queryBuilder->getParameter('rvId')?->getValue());
+    }
+
+    public function testASectionOfAnUnknownJournalIsNotFound(): void
+    {
+        $repository = $this->createMock(ReviewRepository::class);
+        $repository->method('getJournalByIdentifier')->willReturn(null);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->with(Review::class)->willReturn($repository);
+
+        $this->expectException(ResourceNotFoundException::class);
+        $this->expectExceptionMessage('Oops! not found Journal unknown');
+
+        $this->itemQuery(Section::class, ['rvcode' => 'unknown'], new QueryBuilder($entityManager)->select('o')->from(Section::class, 'o'));
+    }
+
+    public function testASectionOpensInEveryJournalWithoutRequestedJournal(): void
+    {
+        foreach ([[], ['rvcode' => '']] as $filters) {
+            $queryBuilder = $this->itemQuery(Section::class, $filters);
+
+            self::assertStringNotContainsString(self::REQUESTED_JOURNAL_CONDITION, $queryBuilder->getDQL());
+            self::assertNull($queryBuilder->getParameter('rvId'));
+        }
+    }
+
+    /**
+     * The requested journal only applies to the section items: the other items keep ignoring it.
+     */
+    public function testTheOtherItemsIgnoreTheRequestedJournal(): void
+    {
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::never())->method('getRepository');
+        $entityManager->method('getExpressionBuilder')->willReturn(new Expr());
+
+        $queryBuilder = $this->itemQuery(Paper::class, ['rvcode' => 'dev'], new QueryBuilder($entityManager)->select('o')->from(Paper::class, 'o'));
+
+        // the papers are still read in the journal of the token, not in the requested one
+        self::assertSame(self::TOKEN_JOURNAL, $queryBuilder->getParameter('rvId')?->getValue());
     }
 
     public function testEpiAdminOnlyReadsEverySectionOfTheJournalOfTheToken(): void

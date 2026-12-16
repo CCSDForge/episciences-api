@@ -60,22 +60,12 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_COLLECTION] = true;
 
-        $rvCode = $context['filters']['rvcode'] ?? null;
-
-        if ($rvCode) {
-            $reviewRepository = $queryBuilder->getEntityManager()->getRepository(Review::class);
-            $journal = $reviewRepository instanceof ReviewRepository ? $reviewRepository->getJournalByIdentifier($rvCode) : null;
-
-            if (!$journal) {
-                throw new ResourceNotFoundException(sprintf('Oops! not found Journal %s', $rvCode));
-            }
-
-            $context['filters']['rvid'] = $journal->getRvid();
-        }
-
-        $this->addWhere($queryBuilder, $resourceClass, $context);
+        $this->addWhere($queryBuilder, $resourceClass, $this->withRequestedJournal($queryBuilder, $context));
     }
 
+    /**
+     * @throws ResourceNotFoundException
+     */
     public function applyToItem(
         QueryBuilder                $queryBuilder,
         QueryNameGeneratorInterface $queryNameGenerator,
@@ -87,7 +77,40 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_ITEM] = true;
 
+        // A section opens in the requested journal only (rvcode), as a volume (VolumeStateProvider) and as in
+        // Episciences (SectionsManager::find($sid, RVID)). Limited to the sections: the other items ignore rvcode.
+        if ($resourceClass === Section::class) {
+            $context = $this->withRequestedJournal($queryBuilder, $context);
+        }
+
         $this->addWhere($queryBuilder, $resourceClass, $context);
+    }
+
+    /**
+     * Resolves the requested journal (rvcode) into its identifier (filters.rvid), applied by andWhereRequestedJournal().
+     *
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     * @throws ResourceNotFoundException when the journal does not exist
+     */
+    private function withRequestedJournal(QueryBuilder $queryBuilder, array $context): array
+    {
+        $rvCode = $context['filters']['rvcode'] ?? null;
+
+        if (!$rvCode) {
+            return $context;
+        }
+
+        $reviewRepository = $queryBuilder->getEntityManager()->getRepository(Review::class);
+        $journal = $reviewRepository instanceof ReviewRepository ? $reviewRepository->getJournalByIdentifier($rvCode) : null;
+
+        if (!$journal) {
+            throw new ResourceNotFoundException(sprintf('Oops! not found Journal %s', $rvCode));
+        }
+
+        $context['filters']['rvid'] = $journal->getRvid();
+
+        return $context;
     }
 
     /** @param array<string, mixed> $context */
