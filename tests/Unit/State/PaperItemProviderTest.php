@@ -54,6 +54,31 @@ class PaperItemProviderTest extends TestCase
     }
 
     /**
+     * The published version is read with the same context: the requested journal (rvcode) applies to it too.
+     */
+    public function testThePublishedVersionIsReadInTheRequestedJournal(): void
+    {
+        $contexts = [];
+
+        $itemProvider = $this->createMock(ProviderInterface::class);
+        $itemProvider->expects($this->exactly(2))->method('provide')->willReturnCallback(
+            static function ($operation, array $uriVariables, array $context) use (&$contexts): ?Paper {
+                $contexts[] = $context;
+
+                return null;
+            }
+        );
+
+        $papersRepository = $this->createStub(PapersRepository::class);
+        $papersRepository->method('findPublishedDocId')->willReturn(12);
+
+        $context = ['filters' => ['rvcode' => 'dev']];
+
+        $this->assertNull(new PaperItemProvider($itemProvider, $papersRepository)->provide(new Get(), ['docid' => 10], $context));
+        $this->assertSame([$context, $context], $contexts);
+    }
+
+    /**
      * No published version, or the published version is the requested one (not readable either): not found
      */
     #[TestWith([null])]

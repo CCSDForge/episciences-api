@@ -77,9 +77,11 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_ITEM] = true;
 
-        // A section opens in the requested journal only (rvcode), as a volume (VolumeStateProvider) and as in
-        // Episciences (SectionsManager::find($sid, RVID)). Limited to the sections: the other items ignore rvcode.
-        if ($resourceClass === Section::class) {
+        // A section or a paper opens in the requested journal only (rvcode), as a volume (VolumeStateProvider) and
+        // as in Episciences (SectionsManager::find($sid, RVID), PaperController::viewAction() compares the journal
+        // of the paper with RVID). Without rvcode they open in every journal: their identifiers are unique across
+        // the journals. The other items ignore rvcode.
+        if ($resourceClass === Section::class || $resourceClass === Paper::class) {
             $context = $this->withRequestedJournal($queryBuilder, $context);
         }
 

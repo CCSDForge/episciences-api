@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use App\Doctrine\AppQueryItemCollectionExtension;
 use App\Doctrine\SectionItemPapersExtension;
+use App\Entity\News;
 use App\Entity\Paper;
 use App\Entity\Review;
 use App\Entity\Section;
@@ -284,7 +285,7 @@ class SectionPrivateAccessTest extends TestCase
     }
 
     /**
-     * The requested journal only applies to the section items: the other items keep ignoring it.
+     * The requested journal only applies to the section and paper items: the other items keep ignoring it.
      */
     public function testTheOtherItemsIgnoreTheRequestedJournal(): void
     {
@@ -292,10 +293,9 @@ class SectionPrivateAccessTest extends TestCase
         $entityManager->expects(self::never())->method('getRepository');
         $entityManager->method('getExpressionBuilder')->willReturn(new Expr());
 
-        $queryBuilder = $this->itemQuery(Paper::class, ['rvcode' => 'dev'], new QueryBuilder($entityManager)->select('o')->from(Paper::class, 'o'));
+        $queryBuilder = $this->itemQuery(News::class, ['rvcode' => 'dev'], new QueryBuilder($entityManager)->select('o')->from(News::class, 'o'));
 
-        // the papers are still read in the journal of the token, not in the requested one
-        self::assertSame(self::TOKEN_JOURNAL, $queryBuilder->getParameter('rvId')?->getValue());
+        self::assertNull($queryBuilder->getParameter('rvId'));
     }
 
     public function testEpiAdminOnlyReadsEverySectionOfTheJournalOfTheToken(): void
