@@ -43,7 +43,7 @@ TEST_DB_PORT ?= 33306
 .DEFAULT_GOAL := help
 
 # Phony targets
-.PHONY: help check-prereqs install test test-unit test-coverage cov test-file test-db validate clean phpstan rector local-rector check up up-xdebug up-ci down down-ci restart logs status enter-container-php docker-mysql docker-test docker-test-coverage docker-test-unit docker-install docker-install-ci docker-composer docker-composer-update docker-validate openapi-lint setup-help deploy deploy-branch deploy-tag
+.PHONY: help check-prereqs install test test-unit test-coverage cov test-file test-db validate clean phpstan rector local-rector check up up-xdebug up-ci down down-ci restart logs status enter-container-php docker-mysql docker-test docker-test-coverage docker-test-unit docker-install docker-install-ci docker-composer docker-composer-update docker-validate openapi-lint setup-help deploy-preprod deploy-production deploy-main deploy-tag rollback-preprod rollback-production
 
 # Help target - displays all available commands
 help:
@@ -91,10 +91,13 @@ help:
 	@echo "  $(BOLD)docker-install-ci$(NC) Install dependencies (CI optimized)"
 	@echo "  $(BOLD)docker-composer$(NC)   Run composer in container (usage: make docker-composer CMD='update')"
 	@echo ""
-	@echo "$(BLUE)Deployment Commands:$(NC)"
-	@echo "  $(BOLD)deploy$(NC)             Deploy main branch to production"
-	@echo "  $(BOLD)deploy-branch$(NC)      Deploy specific branch (usage: make deploy-branch BRANCH=develop)"
-	@echo "  $(BOLD)deploy-tag$(NC)         Deploy specific tag (usage: make deploy-tag TAG=v1.0.0)"
+	@echo "$(BLUE)Deployment Commands (Ansistrano):$(NC)"
+	@echo "  $(BOLD)deploy-preprod$(NC)     Deploy preprod branch (usage: make deploy-preprod [REF=<branch|tag|sha>])"
+	@echo "  $(BOLD)deploy-production$(NC)  Deploy main branch to production (usage: make deploy-production [REF=<branch|tag|sha>])"
+	@echo "  $(BOLD)deploy-main$(NC)        Alias for deploy-production"
+	@echo "  $(BOLD)deploy-tag$(NC)         Deploy a tag (usage: make deploy-tag TAG=vX.Y.Z [ENV=production|preprod])"
+	@echo "  $(BOLD)rollback-preprod$(NC)   Rollback preprod to previous release"
+	@echo "  $(BOLD)rollback-production$(NC) Rollback production to previous release"
 	@echo ""
 	@echo "$(YELLOW)Prerequisites (Local Development):$(NC)"
 	@echo "  - PHP 8.4+ (php8.4 command)"
@@ -546,92 +549,39 @@ setup-help:
 	@echo ""
 	@echo "$(GREEN)✓ Happy coding! 🎉$(NC)"
 
-# Deployment Commands
-# ===================
+# Deployment Commands (Ansistrano)
+# ================================
 
-# Internal function to check for uncommitted changes and stash them
-define check-and-stash
-	@if ! git diff --quiet || ! git diff --cached --quiet; then \
-		echo "$(YELLOW)⚠️  WARNING: Uncommitted changes detected!$(NC)"; \
-		echo "$(YELLOW)   Stashing changes before deployment...$(NC)"; \
-		git stash push -u -m "Auto-stash before deployment on $$(date)"; \
-		echo "$(YELLOW)   Changes stashed. Use 'git stash pop' to restore them later.$(NC)"; \
-		echo ""; \
-	fi
-endef
+ANSIBLE_DIR := deployment/ansible
+REF_ARG = $(if $(REF),-e "ansistrano_git_branch=$(REF)",)
 
-# Internal function for deployment logic
-define deploy-logic
-	@echo "$(BOLD)🚀 Deploying $(1)...$(NC)"
-	@echo ""
-	@# Check git repository
-	@if [ ! -d ".git" ]; then \
-		echo "$(RED)✗ Not a git repository$(NC)"; \
-		exit 1; \
-	fi
-	@# Check and stash uncommitted changes
-	$(call check-and-stash)
-	@# Fetch all updates
-	@echo "$(BLUE)Fetching latest changes...$(NC)"
-	@git fetch --all
-	@git fetch --tags
-	@# Checkout and pull
-	@echo "$(BLUE)Checking out $(1)...$(NC)"
-	@git checkout $(1)
-	@git pull
-	@# Get version info
-	@CURRENT_TAG=$$(git describe --tags --abbrev=0 2>/dev/null || echo "no-tag"); \
-	if [ "$(1)" != "main" ]; then \
-		CURRENT_TAG="$(1)"; \
-	fi; \
-	DEPLOY_DATE=$$(date "+%Y-%m-%d %X %z"); \
-	echo "$(BLUE)Creating version.php with $$CURRENT_TAG...$(NC)"; \
-	echo '<?php' > version.php; \
-	echo "\$$appVersion='$$CURRENT_TAG ($$DEPLOY_DATE)';" >> version.php
-	@# Install dependencies
-	@echo "$(BLUE)Installing production dependencies...$(NC)"
-	@if [ ! -f "composer.phar" ]; then \
-		echo "$(RED)✗ composer.phar not found$(NC)"; \
-		echo "  Download composer.phar first"; \
-		exit 1; \
-	fi
-	@php8.4 composer.phar install -o --no-dev --ignore-platform-reqs
-	@php8.4 composer.phar dump-env production
-	@# Build assets
-	@echo "$(BLUE)Building production assets...$(NC)"
-	@if command -v yarn >/dev/null 2>&1; then \
-		yarn; \
-		yarn encore production; \
-	else \
-		echo "$(YELLOW)⚠️  Yarn not found, skipping asset build$(NC)"; \
-	fi
-	@echo ""
-	@echo "$(GREEN)✅ Deployment completed successfully!$(NC)"
-	@echo "$(BLUE)Deployed version:$(NC) $$(cat version.php | grep appVersion | sed "s/.*='\(.*\)';/\1/")"
-endef
+deploy-preprod:
+	@echo "$(BOLD)Deploying to preprod...$(NC)"
+	cd $(ANSIBLE_DIR) && ansible-playbook deploy.yml -i inventory/preprod.ini $(REF_ARG)
 
-# Deploy main branch
-deploy:
-	$(call deploy-logic,main)
+deploy-production:
+	@echo "$(BOLD)Deploying to production...$(NC)"
+	cd $(ANSIBLE_DIR) && ansible-playbook deploy.yml -i inventory/production.ini $(REF_ARG)
 
-# Deploy specific branch
-deploy-branch:
-	@if [ -z "$(BRANCH)" ]; then \
-		echo "$(RED)Usage: make deploy-branch BRANCH=branch-name$(NC)"; \
-		echo "Examples:"; \
-		echo "  make deploy-branch BRANCH=develop"; \
-		echo "  make deploy-branch BRANCH=feature/new-api"; \
-		exit 1; \
-	fi
-	$(call deploy-logic,$(BRANCH))
+deploy-main: deploy-production
 
-# Deploy specific tag
 deploy-tag:
 	@if [ -z "$(TAG)" ]; then \
-		echo "$(RED)Usage: make deploy-tag TAG=tag-name$(NC)"; \
-		echo "Examples:"; \
-		echo "  make deploy-tag TAG=v1.0.0"; \
-		echo "  make deploy-tag TAG=v2.1.3"; \
+		echo "$(RED)Usage: make deploy-tag TAG=vX.Y.Z [ENV=production|preprod]$(NC)"; \
 		exit 1; \
 	fi
-	$(call deploy-logic,$(TAG))
+	@TARGET_ENV=$${ENV:-production}; \
+	if [ "$$TARGET_ENV" != "production" ] && [ "$$TARGET_ENV" != "preprod" ]; then \
+		echo "$(RED)Invalid ENV '$$TARGET_ENV'. Expected 'production' or 'preprod'.$(NC)"; \
+		exit 1; \
+	fi; \
+	echo "$(BOLD)Deploying tag $(TAG) to $$TARGET_ENV...$(NC)"; \
+	cd $(ANSIBLE_DIR) && ansible-playbook deploy.yml -i inventory/$$TARGET_ENV.ini -e "ansistrano_git_branch=$(TAG)"
+
+rollback-preprod:
+	@echo "$(BOLD)Rolling back preprod...$(NC)"
+	cd $(ANSIBLE_DIR) && ansible-playbook rollback.yml -i inventory/preprod.ini
+
+rollback-production:
+	@echo "$(BOLD)Rolling back production...$(NC)"
+	cd $(ANSIBLE_DIR) && ansible-playbook rollback.yml -i inventory/production.ini

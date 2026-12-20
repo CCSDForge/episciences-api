@@ -2,6 +2,8 @@
 /.env.local
 /.env.local.php
 /.env.*.local
+!.env.preprod.local.example
+!.env.production.local.example
 /config/secrets/prod/prod.decrypt.private.php
 /public/bundles/
 /var/
@@ -47,9 +49,11 @@ phpstan.neon
 /docker-compose.override.yml
 /config/reference.php
 
-# Ansible
-/deployment/ansible/inventory/production
-/deployment/ansible/inventory/preprod
+# Ansible & Ansistrano secrets
+/deployment/ansible/inventory/*.ini
+!/deployment/ansible/inventory/*.ini.example
+/deployment/ansible/group_vars/**/secrets.yml
+!/deployment/ansible/group_vars/**/secrets.yml.example
 /deployment/ansible/roles/
 
 ###> phpunit/phpunit ###w
@@ -60,4 +64,9 @@ phpstan.neon
 /coverage/
 /.yarn/
 !.yarn/releases/
+
+# Local AI agents and temporary files
+/.antigravitycli/
+/.claude/
+/tmp/
 
