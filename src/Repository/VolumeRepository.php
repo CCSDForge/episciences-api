@@ -50,23 +50,19 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
     }
 
     /**
-     * @param list<int> $assignedVolumes volumes listed even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * The years of the volumes of the journal (every journal when null).
+     *
+     * @param int|null $managedJournal journal whose volumes holding no published paper are counted (MANAGED_JOURNAL_FILTER)
+     * @param list<int> $assignedVolumes volumes counted even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * @param bool $visibleOnly count the volumes listed by listQuery() only, also for every journal (see applyVisibleVolumes())
      */
-    public function getRange(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, bool $onlyPublished = true, array $assignedVolumes = []): array
+    public function getRange(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, ?int $managedJournal = null, array $assignedVolumes = [], bool $visibleOnly = false): array
     {
         $qb = $this->createQueryBuilder('v');
         $qb->distinct();
         $qb->select("v.vol_year AS year");
 
-        if ($journalIdentifier) {
-            $qb->andWhere('v.rvid = :rvId');
-            $qb->setParameter('rvId', $journalIdentifier);
-
-            if (!$isEmptyVolumeDisplayed) {
-                $this->andOrExp($qb, 'v.vid', $this->getVisibleVolumesIdentifiers($journalIdentifier, $onlyPublished ? null : $journalIdentifier, null, $assignedVolumes), false);
-            }
-
-        }
+        $this->applyVisibleVolumes($qb, $journalIdentifier, $isEmptyVolumeDisplayed, $managedJournal, $assignedVolumes, $visibleOnly);
 
         $qb->orderBy('year', \SortDirection::Descending);
         $result = $this->arrayCleaner(array_column(array_values($qb->getQuery()->getResult()), 'year'));
@@ -77,9 +73,13 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
 
 
     /**
-     * @param list<int> $assignedVolumes volumes listed even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * The types of the volumes of the journal (every journal when null).
+     *
+     * @param int|null $managedJournal journal whose volumes holding no published paper are counted (MANAGED_JOURNAL_FILTER)
+     * @param list<int> $assignedVolumes volumes counted even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * @param bool $visibleOnly count the volumes listed by listQuery() only, also for every journal (see applyVisibleVolumes())
      */
-    public function getTypes(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, bool $onlyPublished = true, array $assignedVolumes = []): array
+    public function getTypes(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, ?int $managedJournal = null, array $assignedVolumes = [], bool $visibleOnly = false): array
     {
         $distinctTypes = [];
         $qb = $this->createQueryBuilder('v');
@@ -87,15 +87,7 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
         $qb->select("v.vol_type AS type");
         $qb->andWhere('v.vol_type IS NOT NULL');
 
-        if ($journalIdentifier) {
-            $qb->andWhere('v.rvid = :rvId');
-            $qb->setParameter('rvId', $journalIdentifier);
-
-            if (!$isEmptyVolumeDisplayed) {
-                $this->andOrExp($qb, 'v.vid', $this->getVisibleVolumesIdentifiers($journalIdentifier, $onlyPublished ? null : $journalIdentifier, null, $assignedVolumes), false);
-            }
-
-        }
+        $this->applyVisibleVolumes($qb, $journalIdentifier, $isEmptyVolumeDisplayed, $managedJournal, $assignedVolumes, $visibleOnly);
 
         $set = $qb->getQuery()->getResult();
 
@@ -111,6 +103,33 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
 
         return $distinctTypes;
 
+    }
+
+    /**
+     * Restricts the facets to the volumes the list returns (listQuery()), so that a year or a type is only offered
+     * when choosing it returns a volume: the volumes holding a published paper, all the volumes of the managed
+     * journal and those assigned to the editor; every volume of a journal displaying the empty volumes.
+     *
+     * Without a journal, the facets were computed on every volume, while the list of every journal already hides the
+     * volumes without published paper: $visibleOnly applies the same rule there. It is off by default, as the check
+     * of the requested types (QueryTrait::processTypes()) accepts the types of every volume.
+     *
+     * @param list<int> $assignedVolumes
+     */
+    private function applyVisibleVolumes(QueryBuilder $qb, int|string|null $journalIdentifier, bool $isEmptyVolumeDisplayed, ?int $managedJournal, array $assignedVolumes, bool $visibleOnly): void
+    {
+        $rvId = $journalIdentifier ? (int)$journalIdentifier : null;
+
+        if ($rvId !== null) {
+            $qb->andWhere('v.rvid = :rvId');
+            $qb->setParameter('rvId', $rvId);
+        }
+
+        if ($isEmptyVolumeDisplayed || ($rvId === null && !$visibleOnly)) {
+            return;
+        }
+
+        $this->andOrExp($qb, 'v.vid', $this->getVisibleVolumesIdentifiers($rvId, $managedJournal, null, $assignedVolumes), false);
     }
 
     /**

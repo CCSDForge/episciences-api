@@ -45,12 +45,26 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
 
     private VolumeRepository&MockObject $repository;
 
+    /** DQL of the last query of a facet (getRange(), getTypes()) */
+    private string $facetDql = '';
+
     protected function setUp(): void
     {
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('getClassMetadata')->willReturn(new ClassMetadata(Volume::class));
         $entityManager->method('getExpressionBuilder')->willReturn(new Expr());
         $entityManager->method('createQueryBuilder')->willReturnCallback(static fn(): QueryBuilder => new QueryBuilder($entityManager));
+        // the facets run their query: its DQL is kept, without result
+        $entityManager->method('createQuery')->willReturnCallback(function (string $dql): Query {
+            $this->facetDql = $dql;
+            $query = $this->createStub(Query::class);
+            $query->method('setParameters')->willReturnSelf();
+            $query->method('setFirstResult')->willReturnSelf();
+            $query->method('setMaxResults')->willReturnSelf();
+            $query->method('getResult')->willReturn([]);
+
+            return $query;
+        });
 
         $registry = $this->createStub(ManagerRegistry::class);
         $registry->method('getManagerForClass')->willReturn($entityManager);
@@ -121,12 +135,64 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
         self::assertSame($expectedVids, $vids);
     }
 
+    /**
+     * The facets of the list (ApiCollectionNormalizer) count the volumes it returns, also without requested journal,
+     * so that no year or type is offered whose choice returns no volume.
+     *
+     * @param list<int> $expectedVids
+     * @param list<int> $assignedVolumes
+     */
+    #[DataProvider('listProvider')]
+    public function testTheFacetsCountTheListedVolumes(?int $rvId, ?int $managedJournal, array $expectedVids, array $assignedVolumes = []): void
+    {
+        foreach (['getRange', 'getTypes'] as $facet) {
+            $this->repository->{$facet}($rvId, false, $managedJournal, $assignedVolumes, true);
+
+            self::assertSame($expectedVids, $this->facetVids(), $facet);
+        }
+    }
+
+    /**
+     * Without $visibleOnly, the facets of every journal count every volume: the check of the requested types
+     * (QueryTrait::processTypes()) accepts the types of every volume.
+     */
+    public function testTheFacetsOfEveryJournalCountEveryVolumeByDefault(): void
+    {
+        foreach (['getRange', 'getTypes'] as $facet) {
+            $this->repository->{$facet}();
+
+            self::assertStringNotContainsString('v.vid', $this->facetDql, $facet);
+        }
+    }
+
+    public function testTheFacetsOfAJournalDisplayingTheEmptyVolumesCountAllItsVolumes(): void
+    {
+        foreach (['getRange', 'getTypes'] as $facet) {
+            $this->repository->{$facet}(self::OTHER_JOURNAL, true, null, [], true);
+
+            self::assertStringNotContainsString('v.vid', $this->facetDql, $facet);
+            self::assertStringContainsString('v.rvid = :rvId', $this->facetDql, $facet);
+        }
+    }
+
     public function testAVolumeHoldsAPublishedPaper(): void
     {
         self::assertTrue($this->repository->hasPublishedPaper(10));
         // with an unpublished paper only, then without any
         self::assertFalse($this->repository->hasPublishedPaper(21));
         self::assertFalse($this->repository->hasPublishedPaper(23));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function facetVids(): array
+    {
+        preg_match_all('/v\.vid = (\d+)/', $this->facetDql, $matches);
+        $vids = array_map(intval(...), $matches[1]);
+        sort($vids);
+
+        return $vids;
     }
 
     /**

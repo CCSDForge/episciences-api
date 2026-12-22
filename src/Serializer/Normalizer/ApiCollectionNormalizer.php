@@ -266,13 +266,14 @@ final class ApiCollectionNormalizer extends AbstractNormalizer implements Normal
             if ($operationClass === Volume::class && $repo instanceof VolumeRepository) {
 
                 $isDisplayEmptyVolume = $filters[ReviewSetting::DISPLAY_EMPTY_VOLUMES] ?? false;
-                $onlyPublished = !ManagedJournals::isManaged($filters[VolumeRepository::MANAGED_JOURNAL_FILTER], $rvId);
-                $assignedVolumes = $filters[VolumeRepository::MANAGED_JOURNAL_FILTER] === null ?
+                $managedJournal = $filters[VolumeRepository::MANAGED_JOURNAL_FILTER];
+                $assignedVolumes = $managedJournal === null ?
                     $repo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
 
+                // the facets follow the volumes of the list, also without requested journal (rvcode)
                 $rangeType = new RangeType()
-                    ->setTypes($repo->getTypes($rvId, $isDisplayEmptyVolume, $onlyPublished, $assignedVolumes))
-                    ->setYears($repo->getRange($rvId, $isDisplayEmptyVolume, $onlyPublished, $assignedVolumes));
+                    ->setTypes($repo->getTypes($rvId, $isDisplayEmptyVolume, $managedJournal, $assignedVolumes, true))
+                    ->setYears($repo->getRange($rvId, $isDisplayEmptyVolume, $managedJournal, $assignedVolumes, true));
 
                 $data[sprintf('hydra:%s', RangeInterface::RANGE)] = ['year' => $rangeType->getYears(), 'types' => $rangeType->getTypes()];
 

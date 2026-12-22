@@ -198,27 +198,34 @@ class ApiCollectionNormalizerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{list<string>, int|null, bool, list<int>}>
+     * @return iterable<string, array{list<string>, int|null, int|null, list<int>, string, int|null}>
      */
     public static function volumeRangeProvider(): iterable
     {
-        yield 'offline mode' => [[], null, true, []];
-        yield 'member of the journal' => [['ROLE_MEMBER'], 1, true, []];
-        yield 'editor of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 1, true, [7]];
-        yield 'secretary of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 1, false, []];
-        yield 'secretary of another journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 2, true, []];
-        yield 'EPI administrator of another journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY', 'ROLE_EPIADMIN'], 2, true, []];
+        $roles = [
+            'offline mode' => [[], null, null, []],
+            'member of the journal' => [['ROLE_MEMBER'], 1, null, []],
+            'editor of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 1, null, [7]],
+            'secretary of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 1, 1, []],
+            'secretary of another journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 2, 2, []],
+            'EPI administrator of another journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY', 'ROLE_EPIADMIN'], 2, 2, []],
+        ];
+
+        foreach ($roles as $name => $role) {
+            yield $name => [...$role, '/api/volumes?rvcode=dev', 1];
+            yield $name . ', every journal' => [...$role, '/api/volumes', null];
+        }
     }
 
     /**
-     * The ranges of the volumes count the volumes holding no published paper for the managed journals and
-     * the volumes assigned to the editor only
+     * The ranges of the volumes count the volumes the list returns: those holding no published paper for the managed
+     * journal and the volumes assigned to the editor only, also without requested journal
      *
      * @param list<string> $roles
      * @param list<int> $assignedVolumes
      */
     #[DataProvider('volumeRangeProvider')]
-    public function testTheVolumeRangesCountTheUnpublishedVolumesOfTheManagedJournalsOnly(array $roles, ?int $tokenJournal, bool $onlyPublished, array $assignedVolumes): void
+    public function testTheVolumeRangesCountTheUnpublishedVolumesOfTheManagedJournalsOnly(array $roles, ?int $tokenJournal, ?int $managedJournal, array $assignedVolumes, string $uri, ?int $rvId): void
     {
         $journal = $this->createStub(Review::class);
         $journal->method('getRvid')->willReturn(1);
@@ -242,8 +249,8 @@ class ApiCollectionNormalizerTest extends TestCase
         $volumeRepository->method('findAssignedEditorVolumeIds')->willReturnCallback(
             static fn(?User $editor): array => $editor instanceof User ? [7] : []
         );
-        $volumeRepository->expects($this->once())->method('getTypes')->with(1, false, $onlyPublished, $assignedVolumes)->willReturn([]);
-        $volumeRepository->expects($this->once())->method('getRange')->with(1, false, $onlyPublished, $assignedVolumes)->willReturn([]);
+        $volumeRepository->expects($this->once())->method('getTypes')->with($rvId, false, $managedJournal, $assignedVolumes, true)->willReturn([]);
+        $volumeRepository->expects($this->once())->method('getRange')->with($rvId, false, $managedJournal, $assignedVolumes, true)->willReturn([]);
 
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('getRepository')->willReturnMap([
@@ -268,7 +275,7 @@ class ApiCollectionNormalizerTest extends TestCase
         $context = [
             'resource_class' => Volume::class,
             'operation' => new GetCollection(class: Volume::class),
-            'uri' => '/api/volumes?rvcode=dev',
+            'uri' => $uri,
         ];
 
         $this->createNormalizer($decorated, $entityManager, $security)->normalize([], ApiCollectionNormalizer::FORMAT, $context);
