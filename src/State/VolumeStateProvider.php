@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\ProviderInterface;
 use App\Doctrine\UnpaginatedCollectionLimitExtension;
+use App\Entity\Review;
 use App\Entity\ReviewSetting;
 use App\Entity\Volume;
 use App\Exception\ResourceNotFoundException;
@@ -87,9 +88,36 @@ final class VolumeStateProvider extends AuthenticationStateProvider implements P
             $criteria['rvid'] = $context['filters']['rvid'];
         }
 
-        // As in Episciences (VolumeController::viewAction()), every volume opens, even without published paper and
-        // whatever the setting of its journal on the empty volumes, which only applies to the lists. Its papers are
-        // set by VolumeSubscriber: the published ones, all of them for the users who manage the volume.
-        return $volumeRepo->findOneBy($criteria);
+        $volume = $volumeRepo->findOneBy($criteria);
+
+        // Its papers are set by VolumeSubscriber: the published ones, all of them for the users who manage the volume
+        return $volume instanceof Volume && $this->isVolumeOpened($volume, $volumeRepo) ? $volume : null;
+    }
+
+    /**
+     * A volume without published paper only opens when its journal displays the empty volumes (displayEmptyVolumes),
+     * as in the lists, or for the users who manage it (secretaries of its journal, editors assigned to it), who have
+     * it in their lists; it is not found (404) otherwise. Episciences only applies the setting to its list and opens
+     * every volume by its URL (VolumeController::viewAction()): the API deliberately differs, so that the front-ends
+     * do not show the volumes the journal hides.
+     *
+     * The setting is the one of the journal of the volume: the answer does not depend on the requested journal
+     * (rvcode), which is optional.
+     */
+    private function isVolumeOpened(Volume $volume, VolumeRepository $volumeRepo): bool
+    {
+        $vid = (int)$volume->getVid();
+
+        if ($volumeRepo->hasPublishedPaper($vid) || ManagedJournals::isManaged(ManagedJournals::managedJournal($this->security), $volume->getRvid())) {
+            return true;
+        }
+
+        $journal = $this->entityManager->getRepository(Review::class)->findOneBy(['rvid' => $volume->getRvid()]);
+
+        if ($journal?->getSetting(ReviewSetting::DISPLAY_EMPTY_VOLUMES)) {
+            return true;
+        }
+
+        return in_array($vid, $volumeRepo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)), true);
     }
 }

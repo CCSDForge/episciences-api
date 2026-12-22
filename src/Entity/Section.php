@@ -34,7 +34,7 @@ use App\OpenApi\QueryParameters;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular Section',
-                description: 'Consult a particular Section, including its papers, by its identifier (sid). Every section opens, even without published paper (its `papers` is then empty); the list only holds the sections with a published paper. ' . self::TOKEN_ACCESS_DESCRIPTION,
+                description: 'Consult a particular Section, including its papers, by its identifier (sid). A section without published paper returns a 404, as it is not listed; with a token, the users who manage it (editorial secretaries of its journal and roles above, editors assigned to it) still open it. ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // the section must belong to this journal
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),

@@ -121,6 +121,14 @@ class VolumeRepositoryManagedJournalsTest extends TestCase
         self::assertSame($expectedVids, $vids);
     }
 
+    public function testAVolumeHoldsAPublishedPaper(): void
+    {
+        self::assertTrue($this->repository->hasPublishedPaper(10));
+        // with an unpublished paper only, then without any
+        self::assertFalse($this->repository->hasPublishedPaper(21));
+        self::assertFalse($this->repository->hasPublishedPaper(23));
+    }
+
     /**
      * @param list<array{vid: int}> $rows
      */

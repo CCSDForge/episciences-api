@@ -44,7 +44,7 @@ class SectionPrivateAccessTest extends TestCase
     private const string PUBLISHED_ONLY = 'papers_a1.status = :published';
     private const string MANAGED_OR_PUBLISHED = 'o.rvid = :managedRvId OR papers_a1.status = :published';
     private const string REQUESTED_JOURNAL_CONDITION = 'o.rvid = :rvId';
-    private const string PUBLISHED_OR_ASSIGNED = 'papers_a1.status = :published OR (o.sid IN(SELECT editorAss.itemid FROM App\\Entity\\UserAssignment editorAss';
+    private const string ASSIGNED_OR_PUBLISHED = '(o.sid IN(SELECT editorAss.itemid FROM App\\Entity\\UserAssignment editorAss';
 
     /**
      * @param list<string> $roles
@@ -123,7 +123,8 @@ class SectionPrivateAccessTest extends TestCase
         $queryBuilder = $this->collectionQuery(self::EDITOR);
         $dql = $queryBuilder->getDQL();
 
-        self::assertStringContainsString(self::PUBLISHED_OR_ASSIGNED, $dql);
+        self::assertStringContainsString(self::ASSIGNED_OR_PUBLISHED, $dql);
+        self::assertStringContainsString(' OR ' . self::PUBLISHED_ONLY, $dql);
         // the latest assignment of the editor to the section, in the journal of the token
         self::assertStringContainsString('NOT(EXISTS(SELECT later_editorAss.id', $dql);
         self::assertStringContainsString('later_editorAss.id > editorAss.id', $dql);
@@ -151,8 +152,7 @@ class SectionPrivateAccessTest extends TestCase
     }
 
     /**
-     * An item opens every section (as in Episciences): no condition on the papers in the WHERE clause, which would
-     * leave the section out when none of its papers is readable; SectionItemPapersExtension sets it on their join.
+     * The papers of an item are not joined yet: SectionItemPapersExtension sets the conditions on them.
      */
     public function testASectionIsReadWithoutConditionOnItsPapers(): void
     {
@@ -171,7 +171,7 @@ class SectionPrivateAccessTest extends TestCase
 
     /**
      * The section of another journal is read by a secretary as in offline mode: the condition is set on the join of
-     * the papers, so that the section opens even without published paper.
+     * the papers, and the section opens without readable paper in the journal of the token only.
      */
     public function testSecretaryReadsASectionOfAnotherJournalWithItsPublishedPapersOnly(): void
     {
@@ -180,7 +180,7 @@ class SectionPrivateAccessTest extends TestCase
         $this->itemPapersExtension(self::SECRETARY)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
 
         self::assertStringContainsString('LEFT JOIN o.papers papers_a1 WITH ' . self::MANAGED_OR_PUBLISHED, $queryBuilder->getDQL());
-        self::assertStringNotContainsString('WHERE', $queryBuilder->getDQL());
+        self::assertStringEndsWith('WHERE o.rvid = :managedRvId OR papers_a1.docid IS NOT NULL', $queryBuilder->getDQL());
         self::assertSame(self::TOKEN_JOURNAL, $queryBuilder->getParameter('managedRvId')?->getValue());
     }
 
@@ -190,7 +190,10 @@ class SectionPrivateAccessTest extends TestCase
 
         $this->itemPapersExtension(self::EDITOR)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
 
-        self::assertStringContainsString('LEFT JOIN o.papers papers_a1 WITH ' . self::PUBLISHED_OR_ASSIGNED, $queryBuilder->getDQL());
+        self::assertStringContainsString('LEFT JOIN o.papers papers_a1 WITH ' . self::ASSIGNED_OR_PUBLISHED, $queryBuilder->getDQL());
+        // opened even without paper; another alias than the one of the join, in the same query
+        self::assertStringContainsString('WHERE (o.sid IN(SELECT openedAss.itemid', $queryBuilder->getDQL());
+        self::assertStringEndsWith('OR papers_a1.docid IS NOT NULL', $queryBuilder->getDQL());
     }
 
     public function testAMemberReadsASectionWithItsPublishedPapersOnly(): void
@@ -199,7 +202,7 @@ class SectionPrivateAccessTest extends TestCase
 
         $this->itemPapersExtension(self::MEMBER)->applyToItem($queryBuilder, $this->createMock(QueryNameGeneratorInterface::class), Section::class, ['sid' => 1], new Get());
 
-        self::assertStringEndsWith('LEFT JOIN o.papers papers_a1 WITH ' . self::PUBLISHED_ONLY, $queryBuilder->getDQL());
+        self::assertStringEndsWith('LEFT JOIN o.papers papers_a1 WITH ' . self::PUBLISHED_ONLY . ' WHERE papers_a1.docid IS NOT NULL', $queryBuilder->getDQL());
     }
 
     /**

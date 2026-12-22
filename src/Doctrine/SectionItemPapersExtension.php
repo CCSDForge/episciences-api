@@ -14,16 +14,17 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
- * GET /api/sections/{sid}: as in Episciences (SectionController::viewAction()), every section opens, even without a
- * paper the user may read, with the papers the user may read only.
+ * GET /api/sections/{sid}: a section opens with the papers the user may read only, and is not found (404) when it
+ * holds none, as it is then left out of the lists. Episciences has no setting to display the empty sections, unlike
+ * the volumes (displayEmptyVolumes, see VolumeStateProvider). Its page of an empty section opens all the same
+ * (SectionController::viewAction()): the API deliberately differs, so that the front-ends do not show empty pages.
+ *
+ * The users who manage the section (secretaries of its journal, editors assigned to it) always open it, even empty,
+ * as it is in their lists.
  *
  * The papers are fetch-joined by the eager loading of API Platform (EagerLoadingExtension, priority -8 for the
- * items), after AppQueryItemCollectionExtension: a WHERE condition on them would leave out the section itself (404)
- * when none matches. This extension, applied after the eager loading, moves the condition into the join instead
- * (LEFT JOIN ... WITH): the section is always found, and only the readable papers are loaded with it.
- *
- * The lists keep the WHERE condition (AppQueryItemCollectionExtension::sectionAccess()): as in Episciences, they only
- * hold the sections with a readable paper.
+ * items), after AppQueryItemCollectionExtension. This extension, applied after the eager loading, sets the condition
+ * on the papers into the join (LEFT JOIN ... WITH), so that a managed section without paper is still found.
  */
 #[AsTaggedItem(priority: -10)]
 final readonly class SectionItemPapersExtension implements QueryItemExtensionInterface
@@ -89,5 +90,11 @@ final readonly class SectionItemPapersExtension implements QueryItemExtensionInt
                 $queryBuilder->add('join', [$fromAlias => $join], true);
             }
         }
+
+        // a section without readable paper is only found by the users who manage it
+        $hasReadablePaper = AppQueryItemCollectionExtension::EAGER_PAPERS_ALIAS . '.docid IS NOT NULL';
+        $managedSections = AppQueryItemCollectionExtension::managedSectionsCondition($this->security, $queryBuilder, $rootAlias, 'openedAss');
+
+        $queryBuilder->andWhere($managedSections === null ? $hasReadablePaper : $queryBuilder->expr()->orX($managedSections, $hasReadablePaper));
     }
 }

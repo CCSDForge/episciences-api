@@ -322,6 +322,14 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
     }
 
     /**
+     * Whether the volume holds a published paper, as its main volume or as a secondary one.
+     */
+    public function hasPublishedPaper(int $vid): bool
+    {
+        return $this->getNoEmptyVolumesIdentifiers(null, true, $vid) !== [];
+    }
+
+    /**
      * Identifiers of the volumes listed to the user (of the journal when given):
      * - for everyone, the volumes holding a published paper (the public list, without the setting of the journal on
      *   the empty volumes);

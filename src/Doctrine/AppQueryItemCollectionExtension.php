@@ -22,6 +22,7 @@ use App\Repository\ReviewRepository;
 use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Doctrine\ORM\Query\Expr\Andx;
+use Doctrine\ORM\Query\Expr\Func;
 use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -243,9 +244,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
      * Sections read by any user (offline or connected), as in Episciences (gpl):
      * - a list holds the sections with at least one paper the user may read (BrowseController::sectionAction()
      *   lists the sections with papers), each with these papers only;
-     * - an item opens every section, even without such a paper (SectionController::viewAction()), with the papers
-     *   the user may read only: this restriction is set on the join of the papers by SectionItemPapersExtension,
-     *   since a WHERE condition on the papers would also leave the section out (404).
+     * - an item opens the same sections, and the empty ones for the users who manage them: see
+     *   SectionItemPapersExtension, which sets both conditions once the papers are joined.
      * The volumes follow the same rules in VolumeStateProvider (VolumeRepository), read without these extensions.
      *
      * @param array<string, mixed> $context
@@ -284,30 +284,38 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
             return $published;
         }
 
-        $expr = $queryBuilder->expr();
+        $managedSections = self::managedSectionsCondition($security, $queryBuilder, $alias, 'editorAss');
+
+        // the other roles (copy editors, reviewers, authors...) read the sections as in offline mode
+        return $managedSections === null ? $published : $queryBuilder->expr()->orX($managedSections, $published);
+    }
+
+    /**
+     * Condition on the sections whose papers are all read by the current user, published or not: those of the journal
+     * of the token for the secretaries (and the roles above), those they are currently assigned to as editor for the
+     * editors. Null when the user has no such role. Sets its parameters on the query.
+     *
+     * @param string $assignmentAlias alias of the assignments, unique in the query
+     */
+    public static function managedSectionsCondition(Security $security, QueryBuilder $queryBuilder, string $alias, string $assignmentAlias): Func|string|null
+    {
         $managedJournal = ManagedJournals::managedJournal($security);
 
         if ($managedJournal !== null) {
-            // every paper of the sections of the managed journal, the published ones elsewhere
             $queryBuilder->setParameter('managedRvId', $managedJournal);
 
-            return $expr->orX("$alias.rvid = :managedRvId", $published);
+            return "$alias.rvid = :managedRvId";
         }
 
         $editor = ManagedJournals::assignableEditor($security);
 
         if (!$editor instanceof User) {
-            // the other roles (copy editors, reviewers, authors...) read the sections as in offline mode
-            return $published;
+            return null;
         }
 
-        // every paper of the sections the editor is currently assigned to as editor, the published ones elsewhere
         ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_SECTION, $editor);
 
-        return $expr->orX(
-            $published,
-            $expr->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), 'editorAss')->getDQL())
-        );
+        return $queryBuilder->expr()->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), $assignmentAlias)->getDQL());
     }
 
     /**

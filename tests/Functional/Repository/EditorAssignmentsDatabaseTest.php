@@ -135,43 +135,47 @@ class EditorAssignmentsDatabaseTest extends TestCase
      */
     public static function listProvider(): iterable
     {
-        // the published papers only: the sections 20 and 22 hold none
+        // the published papers only: the sections 20, 22, 23 and 31 hold none
         yield 'member' => [['ROLE_MEMBER'], [21 => [3], 30 => [4]]];
         // every paper of the section 20 they are assigned to, the published ones elsewhere
-        yield 'editor' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], [20 => [1], 21 => [3], 30 => [4]]];
+        yield 'editor' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], [20 => [1], 21 => [3], 23 => [], 30 => [4]]];
         // every section of their journal, empty ones included, with all their papers; the published ones elsewhere
-        yield 'secretary' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], [20 => [1], 21 => [2, 3], 22 => [], 30 => [4]]];
+        yield 'secretary' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], [20 => [1], 21 => [2, 3], 22 => [], 23 => [], 30 => [4]]];
     }
 
     /**
-     * An item: every section opens, with the papers the user may read only (condition on the join)
+     * An item: a section opens with the papers the user may read only; without any, for its managers only
      *
      * @param list<string> $roles
-     * @param list<int> $expected papers (docids) of the section
+     * @param list<int>|null $expected papers (docids) of the section, null: not found
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('itemProvider')]
-    public function testASection(array $roles, int $sid, array $expected): void
+    public function testASection(array $roles, int $sid, ?array $expected): void
     {
         $queryBuilder = $this->sectionsQuery()->andWhere('o.sid = :sid')->setParameter('sid', $sid);
 
         new SectionItemPapersExtension($this->security($roles))
             ->applyToItem($queryBuilder, new QueryNameGenerator(), Section::class, ['sid' => $sid], new Get());
 
-        $this->assertSame([$sid => $expected], $this->papersBySection($queryBuilder));
+        $this->assertSame($expected === null ? [] : [$sid => $expected], $this->papersBySection($queryBuilder));
     }
 
     /**
-     * @return iterable<string, array{0: list<string>, 1: int, 2: list<int>}>
+     * @return iterable<string, array{0: list<string>, 1: int, 2: list<int>|null}>
      */
     public static function itemProvider(): iterable
     {
-        yield 'member, section without published paper' => [['ROLE_MEMBER'], 20, []];
-        yield 'member, empty section' => [['ROLE_MEMBER'], 22, []];
+        yield 'member, section without published paper' => [['ROLE_MEMBER'], 20, null];
+        yield 'member, empty section' => [['ROLE_MEMBER'], 22, null];
         yield 'member, section with a published paper' => [['ROLE_MEMBER'], 21, [3]];
         yield 'editor, section assigned to them' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 20, [1]];
+        yield 'editor, empty section assigned to them' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 23, []];
+        yield 'editor, empty section not assigned to them' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 22, null];
         yield 'editor, section not assigned to them' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 21, [3]];
         yield 'secretary, section of their journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], 21, [2, 3]];
+        yield 'secretary, empty section of their journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], 22, []];
         yield 'secretary, section of another journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], 30, [4]];
+        yield 'secretary, empty section of another journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY'], 31, null];
     }
 
     /**
@@ -258,6 +262,7 @@ class EditorAssignmentsDatabaseTest extends TestCase
             11 => [self::JOURNAL, $volume, 18, $uid, 1, $editor, $inactive],       // is of a temporary user
             12 => [self::JOURNAL, $section, 16, $uid, 0, $editor, $active],        // a section, not a volume
             13 => [self::JOURNAL, $section, 20, $uid, 0, $editor, $active],        // the section 20 is assigned
+            14 => [self::JOURNAL, $section, 23, $uid, 0, $editor, $active],        // and the 23, without paper
         ];
 
         foreach ($assignments as $id => [$rvId, $item, $itemId, $assignedUid, $tmpUser, $role, $status]) {
@@ -267,8 +272,8 @@ class EditorAssignmentsDatabaseTest extends TestCase
             ]);
         }
 
-        // sid => rvid: 20 and 21 hold papers, 22 none, 30 is of another journal
-        foreach ([20 => self::JOURNAL, 21 => self::JOURNAL, 22 => self::JOURNAL, 30 => self::OTHER_JOURNAL] as $sid => $rvId) {
+        // sid => rvid: 20 and 21 hold papers, 22 and 23 none; 30 and 31 (without paper) are of another journal
+        foreach ([20 => self::JOURNAL, 21 => self::JOURNAL, 22 => self::JOURNAL, 23 => self::JOURNAL, 30 => self::OTHER_JOURNAL, 31 => self::OTHER_JOURNAL] as $sid => $rvId) {
             $insert(Section::TABLE, ['SID' => $sid, 'RVID' => $rvId]);
         }
 
