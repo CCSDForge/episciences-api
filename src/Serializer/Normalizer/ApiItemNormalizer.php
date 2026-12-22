@@ -5,6 +5,7 @@ namespace App\Serializer\Normalizer;
 use App\Entity\AbstractVolumeSection;
 use App\Entity\EntityIdentifierInterface;
 use App\Entity\Paper;
+use App\Entity\Review;
 use App\Entity\User;
 use App\Repository\PaperConflictsRepository;
 use App\Repository\PapersRepository;
@@ -80,6 +81,19 @@ class ApiItemNormalizer implements NormalizerInterface, SerializerAwareInterface
             }
             $data['committee'] = $object->getCommittee();
             $data[PapersRepository::TOTAL_ARTICLE] = $object->getTotalPublishedArticles();
+        }
+
+        // The settings of a journal are only returned to its managers (Review::SETTINGS_SECURITY), which hides the
+        // whole property from the other readers. Those get the settings that Episciences already shows to everyone
+        // (its footer, its exports and the list of journals of its portal API), read by the front-ends (ISSN, notice).
+        // Only on the item (read:Review group), as the full settings.
+        if (
+            $object instanceof Review &&
+            is_array($data) &&
+            !array_key_exists('settings', $data) &&
+            in_array('read:Review', (array)($context['groups'] ?? []), true)
+        ) {
+            $data['settings'] = $object->getPublicSettings();
         }
 
         // A statistic is a value computed from the request filters (journal, years, unit...), not a resource

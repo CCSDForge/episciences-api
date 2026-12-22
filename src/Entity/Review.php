@@ -689,7 +689,8 @@ class Review
     /**
      * The settings of the journal (GET /api/journals/{code} only), as on its settings page in Episciences
      * ("review/settings"): for its EPI administrators, chief editors, administrators and editorial secretaries
-     * (JWT of this journal). The DOI settings are left out: see getDoiSettings().
+     * (JWT of this journal). The DOI settings are left out: see getDoiSettings(). The other readers get the public
+     * ones instead (getPublicSettings(), added by ApiItemNormalizer).
      *
      * Plain arrays, not ReviewSetting objects: an embedded object would get a generated @id (/.well-known/genid/...).
      *
@@ -699,12 +700,26 @@ class Review
     #[SerializedName('settings')]
     #[ApiProperty(
         security: self::SETTINGS_SECURITY,
-        description: 'Settings of the journal (`setting`, raw stored `value`), as on its settings page in Episciences, without the DOI settings (`doiSettings`).',
+        description: 'Settings of the journal (`setting`, raw stored `value`), as on its settings page in Episciences, without the DOI settings (`doiSettings`). The readers other than the editorial secretaries (and the roles above) of the journal get only the public ones, shown by Episciences: `ISSN` (electronic), `ISSN_PRINT`, the contacts (`contactJournal`, `contactJournalEmail`, `contactJournalNotice`, `contactTechSupportEmail`), `journalAssignedDoi`, `journalCreationYear`, `journalDescription`, `journalKeywords`, `journalPublisher` and `journalPublisherLoc`.',
         schema: self::SETTINGS_SCHEMA
     )]
     public function getJournalSettings(): array
     {
         return $this->settingsAsArrays(false);
+    }
+
+    /**
+     * The settings of the journal already public in Episciences (ReviewSetting::PUBLIC_SETTINGS), returned as
+     * `settings` to the readers who do not get all of them (see getJournalSettings()).
+     *
+     * @return list<array{setting: string, value: string|null}>
+     */
+    public function getPublicSettings(): array
+    {
+        return array_values(array_filter(
+            $this->settingsAsArrays(false),
+            static fn(array $setting): bool => in_array($setting['setting'], ReviewSetting::PUBLIC_SETTINGS, true)
+        ));
     }
 
     /**
