@@ -9,7 +9,6 @@ use App\Repository\VolumeRepository;
 use App\Security\ManagedJournals;
 use App\Security\Voter\PapersVoter;
 use Doctrine\Common\Collections\ArrayCollection;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -18,7 +17,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 readonly class VolumeSubscriber implements EventSubscriberInterface
 {
 
-    public function __construct(private Security $security, private VolumeRepository $volumeRepository, private LoggerInterface $logger)
+    public function __construct(private Security $security, private VolumeRepository $volumeRepository)
     {
 
     }
@@ -37,13 +36,9 @@ readonly class VolumeSubscriber implements EventSubscriberInterface
             $this->processVolumes([$object]);
 
         } elseif ($object instanceof Paginator) { // applied to paginated Collection
-
-            try {
-                $this->processVolumes(iterator_to_array($object->getIterator(), false));
-            } catch (\Exception $e) {
-                $this->logger->error($e->getMessage());
-            }
-
+            // No catch, as for the item and the array: a failure surfaces as an error instead of returning volumes
+            // whose papers were not processed.
+            $this->processVolumes(iterator_to_array($object->getIterator(), false));
         } elseif (is_array($object)) { // applied to Collection without pagination
             $this->processVolumes($object);
         }

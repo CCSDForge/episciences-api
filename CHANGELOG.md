@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/sections/{sid}`: the requested journal (`rvcode`) is applied, as on `GET /api/volumes/{vid}` and in Episciences: a section of another journal returns a 404, as an unknown journal; without `rvcode`, every section still opens. It was ignored.
 - `GET /api/papers/{docid}`: the requested journal (`rvcode`) is applied, as on the volumes, the sections and in Episciences: a paper of another journal (or its published version) returns a 404, as an unknown journal; without `rvcode`, every paper still opens. It was ignored.
 - `GET /api/volumes` (and the years and types of `hydra:range`) read with a token: the secretaries (and the roles above) also get the volumes of their journal without any paper, and the editors the volumes they are assigned to, as the management of the volumes in Episciences.
+- `GET /api/volumes`: an error while preparing the papers of a page of volumes returns an error response, as for a single volume, instead of being only logged. OpenAPI: the `settings` of a volume are documented as returned by its item only, as they are.
 - `ROLE_EPIADMIN` is a role of the journal of the token, as in Episciences: the `settings`, `doiSettings`, `status`, `creation` and `piwikid` of the journals, and the statistics reserved for the editorial secretaries (`withPapers` included), are only returned for this journal.
 
 ### Changed

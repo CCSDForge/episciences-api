@@ -99,6 +99,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $rvCode = $context['filters']['rvcode'] ?? null;
 
+        // A falsy code ("0" included) means "no requested journal", as in Episciences (defineJournalConstants() in
+        // public/const.php tests !$rvCode): the journal 0 stands for the portal, not for a journal to scope to.
         if (!$rvCode) {
             return $context;
         }

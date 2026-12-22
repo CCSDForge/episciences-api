@@ -108,9 +108,12 @@ class PaperItemRequestedJournalTest extends TestCase
         $this->itemQuery(['rvcode' => 'unknown'], false);
     }
 
+    /**
+     * As in Episciences, a falsy rvcode ("0" included, the journal 0 being the portal) is no requested journal.
+     */
     public function testAPaperOpensInEveryJournalWithoutRequestedJournal(): void
     {
-        foreach ([[], ['rvcode' => '']] as $filters) {
+        foreach ([[], ['rvcode' => ''], ['rvcode' => '0']] as $filters) {
             foreach ([false, true] as $withToken) {
                 $queryBuilder = $this->itemQuery($filters, $withToken);
 

@@ -8,10 +8,12 @@ use App\Entity\Volume;
 use App\Entity\VolumePaperPosition;
 use App\EventSubscriber\VolumeSubscriber;
 use App\Repository\VolumeRepository;
+use ApiPlatform\Doctrine\Orm\Paginator;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\Tools\Pagination\Paginator as DoctrinePaginator;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
@@ -22,15 +24,13 @@ class VolumeSubscriberTest extends TestCase
 {
     private Security&MockObject $security;
     private VolumeRepository&MockObject $volumeRepo;
-    private LoggerInterface&MockObject $logger;
     private VolumeSubscriber $subscriber;
 
     protected function setUp(): void
     {
         $this->security    = $this->createMock(Security::class);
         $this->volumeRepo  = $this->createMock(VolumeRepository::class);
-        $this->logger      = $this->createMock(LoggerInterface::class);
-        $this->subscriber  = new VolumeSubscriber($this->security, $this->volumeRepo, $this->logger);
+        $this->subscriber  = new VolumeSubscriber($this->security, $this->volumeRepo);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -203,6 +203,49 @@ class VolumeSubscriberTest extends TestCase
         $volume->method('getPapers')->willReturn(new ArrayCollection());
 
         $this->subscriber->processVolumePapersCollection($this->makeEvent($volume));
+    }
+
+    // ------------------------------------------------------------------ paginated collection
+
+    /**
+     * @param list<Volume> $volumes
+     */
+    private function paginator(array $volumes): Paginator
+    {
+        $query = $this->createStub(Query::class);
+        $query->method('getFirstResult')->willReturn(0);
+        $query->method('getMaxResults')->willReturn(30);
+
+        $doctrinePaginator = $this->createStub(DoctrinePaginator::class);
+        $doctrinePaginator->method('getQuery')->willReturn($query);
+        $doctrinePaginator->method('getIterator')->willReturn(new \ArrayIterator($volumes));
+
+        return new Paginator($doctrinePaginator);
+    }
+
+    public function testPaginatedVolumesAreProcessed(): void
+    {
+        $this->connectAs(['ROLE_SECRETARY'], 1);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->paginator([$this->volumeWithPapers(1, 2)])));
+    }
+
+    /**
+     * As for the item and the array, a failure on a page of volumes is not swallowed: the response is an error, not
+     * volumes whose papers were not processed.
+     */
+    public function testAFailureOnPaginatedVolumesPropagates(): void
+    {
+        $this->volumeRepo->method('fetchSortedPapersByVolumes')->willThrowException(new \RuntimeException('query failed'));
+
+        $volume = $this->createMock(Volume::class);
+        $volume->method('getVid')->willReturn(1);
+        $volume->expects($this->never())->method('setPapers');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('query failed');
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->paginator([$volume])));
     }
 
     // ------------------------------------------------------------------ array of volumes
