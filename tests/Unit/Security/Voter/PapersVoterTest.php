@@ -63,7 +63,7 @@ class PapersVoterTest extends TestCase
         ?int $status = null
     ): Paper&MockObject {
         $settings += ['isCoiEnabled' => $coiEnabled ? '1' : null];
-        $review = $this->createMock(Review::class);
+        $review = $this->createPartialMock(Review::class, ['getSetting']);
         $review->method('getSetting')->willReturnCallback(
             static fn(string $key): ?string => $settings[$key] ?? null
         );
@@ -747,18 +747,20 @@ class PapersVoterTest extends TestCase
         return [
             'editor, encapsulation enabled' => [['ROLE_EDITOR'], ['encapsulateEditors' => '1'], -1],
             'editor, encapsulation disabled' => [['ROLE_EDITOR'], ['encapsulateEditors' => '0'], 1],
-            'editor, empty setting' => [['ROLE_EDITOR'], ['encapsulateEditors' => ''], -1],
-            'editor, setting not set' => [['ROLE_EDITOR'], [], -1],
+            'editor, empty setting' => [['ROLE_EDITOR'], ['encapsulateEditors' => ''], 1],
+            'editor, setting not set' => [['ROLE_EDITOR'], [], 1],
+            'editor, only the copy editors not encapsulated' => [['ROLE_EDITOR'], ['encapsulateEditors' => '1', 'encapsulateCopyEditors' => '0'], -1],
             'copy editor, encapsulation disabled' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => '0'], 1],
             'copy editor, encapsulation enabled' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => '1'], -1],
-            'copy editor, setting not set' => [['ROLE_COPYEDITOR'], [], -1],
+            'copy editor, empty setting' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => ''], 1],
+            'copy editor, setting not set' => [['ROLE_COPYEDITOR'], [], 1],
             'guest editor' => [['ROLE_GUEST_EDITOR'], ['encapsulateEditors' => '0'], -1],
         ];
     }
 
     /**
-     * An editor (copy editor) not assigned to a paper views its details only when the journal sets
-     * their encapsulation to "0" (DefaultController::isEditorialStaffOfEveryPaper in the gpl), and
+     * An editor (copy editor) not assigned to a paper views its details unless the journal restricts them
+     * (any value but empty or "0", DefaultController::isEditorialStaffOfEveryPaper in the gpl), and
      * never manages it, whatever the encapsulation settings.
      *
      * @param list<string> $roles

@@ -69,7 +69,9 @@ class AbstractDataProviderTest extends TestCase
         $papersRepository->method('getLatestDocIds')->willReturnCallback(static fn(array $paperIds): array => array_combine($paperIds, array_map(static fn(int $id): int => 100 + $id, $paperIds)));
         $this->entityManager->method('getRepository')->willReturn($papersRepository);
 
-        $this->security->method('isGranted')->willReturnCallback(static fn(string $role): bool => $role === 'ROLE_EPIADMIN');
+        // an EPI administrator of the journal (as in the role hierarchy, ROLE_EPIADMIN covers ROLE_SECRETARY)
+        $this->security->method('getUser')->willReturn(new User()->setUid(7)->setCurrentJournalID(42));
+        $this->security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, ['ROLE_EPIADMIN', 'ROLE_SECRETARY'], true));
 
         $operation = new Get(name: AppConstants::APP_CONST['custom_operations']['items']['review'][0]);
         $result = $this->dataProvider->exposeGetCollection($operation, ['uri_variables' => ['code' => 'myjournal'], 'filters' => ['withPapers' => 'true']]);

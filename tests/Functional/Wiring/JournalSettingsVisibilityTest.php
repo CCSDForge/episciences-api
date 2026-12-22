@@ -19,9 +19,10 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * The settings of a journal are only returned by GET /api/journals/{code}, as on the settings pages of Episciences:
- * the settings of the journal to its chief editors, administrators and editorial secretaries (JWT of this journal)
- * and to the platform administrators, the DOI settings to the platform administrators only. The other readers get
- * the settings already public in Episciences (ISSN, contacts...), read by the front-ends.
+ * the settings of the journal to its EPI administrators, chief editors, administrators and editorial secretaries,
+ * the DOI settings to its EPI administrators only (JWT of this journal: ROLE_EPIADMIN is a role of the journal of
+ * the token, as Episciences_Auth::isRoot()). The other readers get the settings already public in Episciences
+ * (ISSN, contacts...), read by the front-ends.
  *
  * Serializes an in-memory journal with the context of the operations, through the API Platform normalizers
  * (property security included). Needs neither a database nor Solr.
@@ -42,7 +43,8 @@ class JournalSettingsVisibilityTest extends KernelTestCase
         yield 'administrator of the journal' => [['ROLE_ADMINISTRATOR'], self::RVID, true, false];
         yield 'chief editor of the journal' => [['ROLE_CHIEF_EDITOR'], self::RVID, true, false];
         yield 'secretary of another journal' => [['ROLE_SECRETARY'], self::RVID + 1, false, false];
-        yield 'platform administrator' => [['ROLE_EPIADMIN'], self::RVID + 1, true, true];
+        yield 'EPI administrator of the journal' => [['ROLE_EPIADMIN'], self::RVID, true, true];
+        yield 'EPI administrator of another journal' => [['ROLE_EPIADMIN'], self::RVID + 1, false, false];
     }
 
     /**
@@ -78,7 +80,7 @@ class JournalSettingsVisibilityTest extends KernelTestCase
     public static function collectionViewers(): iterable
     {
         yield 'anonymous' => [null];
-        yield 'platform administrator' => [['ROLE_EPIADMIN']];
+        yield 'EPI administrator' => [['ROLE_EPIADMIN']];
     }
 
     /**

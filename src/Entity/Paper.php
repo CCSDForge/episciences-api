@@ -50,7 +50,10 @@ use Symfony\Component\Validator\Constraints\Choice;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['paper']],
                 summary: 'The paper identified by docid or paperid',
-                description: 'Consult a particular paper by its document identifier (docid) or paper identifier (paperid). When the requested version cannot be read by the user (e.g. an obsolete version, or a version under review without the right role), its published version is returned, as Episciences redirects to it; a 404 when the paper has none.',
+                description: 'Consult a particular paper by its document identifier (docid) or paper identifier (paperid). When the requested version cannot be read by the user (e.g. an obsolete version, or a version under review without the right role), its published version is returned, as Episciences redirects to it; a 404 when the paper has none. With `rvcode`, a paper of another journal returns a 404.',
+                parameters: [
+                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // the paper must belong to this journal
+                ],
             ),
             provider: PaperItemProvider::class,
             normalizationContext: [
@@ -317,11 +320,9 @@ class Paper implements UserOwnedInterface
      * AppConstants::APP_CONST['normalizationContext']['groups']['section']['collection']['read'][0]
      **/
 
-    #[groups(
-        [
-            AppConstants::APP_CONST['normalizationContext']['groups']['papers']['collection']['read'][0],
-        ]
-    )]
+    // also in the papers of the volumes and sections: in the view of the managers of the journal, they include the
+    // unpublished papers
+    #[groups(self::PAPERS_GROUPS)]
     #[ApiProperty(description: 'Workflow status of the paper (see the STATUS_* constants)')]
     private int $status = 0;
 

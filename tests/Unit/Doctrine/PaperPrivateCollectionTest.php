@@ -33,7 +33,7 @@ class PaperPrivateCollectionTest extends TestCase
     private EntityManagerInterface&MockObject $entityManager;
 
     /** @var array<string, ?string> settings of the journal of the token */
-    private array $tokenJournalSettings = [];
+    private array $tokenJournalSettings = ['encapsulateEditors' => '1', 'encapsulateCopyEditors' => '1'];
 
     protected function setUp(): void
     {
@@ -55,7 +55,7 @@ class PaperPrivateCollectionTest extends TestCase
                 return null;
             }
 
-            $journal = $this->createMock(Review::class);
+            $journal = $this->createPartialMock(Review::class, ['getSetting']);
             $journal->method('getSetting')->willReturnCallback(
                 fn(string $key): ?string => $this->tokenJournalSettings[$key] ?? null
             );
@@ -193,17 +193,20 @@ class PaperPrivateCollectionTest extends TestCase
     {
         yield 'editor, encapsulation disabled ("0")' => [['ROLE_EDITOR'], ['encapsulateEditors' => '0'], true];
         yield 'editor, encapsulation enabled' => [['ROLE_EDITOR'], ['encapsulateEditors' => '1'], false];
-        yield 'editor, empty setting' => [['ROLE_EDITOR'], ['encapsulateEditors' => ''], false];
-        yield 'editor, setting not set' => [['ROLE_EDITOR'], [], false];
-        yield 'editor, only the copy editors not encapsulated' => [['ROLE_EDITOR'], ['encapsulateCopyEditors' => '0'], false];
+        yield 'editor, empty setting' => [['ROLE_EDITOR'], ['encapsulateEditors' => ''], true];
+        yield 'editor, setting not set' => [['ROLE_EDITOR'], [], true];
+        yield 'editor, only the copy editors not encapsulated' => [['ROLE_EDITOR'], ['encapsulateEditors' => '1', 'encapsulateCopyEditors' => '0'], false];
         yield 'copy editor, encapsulation disabled ("0")' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => '0'], true];
-        yield 'copy editor, setting not set' => [['ROLE_COPYEDITOR'], [], false];
+        yield 'copy editor, empty setting' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => ''], true];
+        yield 'copy editor, setting not set' => [['ROLE_COPYEDITOR'], [], true];
+        yield 'copy editor, encapsulation enabled' => [['ROLE_COPYEDITOR'], ['encapsulateCopyEditors' => '1'], false];
         yield 'guest editor' => [['ROLE_GUEST_EDITOR'], ['encapsulateEditors' => '0'], false];
     }
 
     /**
      * As isEditorialStaffOfEveryPaper in the gpl, an editor (copy editor) reads every paper of the journal
-     * only when the journal sets their encapsulation to "0"; otherwise, only the papers they are assigned to.
+     * unless the journal restricts them (any value but empty or "0", see Review::isEncapsulated()); otherwise,
+     * only the papers they are assigned to.
      *
      * @param string[] $roles
      * @param array<string, ?string> $settings

@@ -22,8 +22,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  *
  * "withPapers" of the statistics (/api/statistics/ and the journal dashboard): the papers counted by each figure,
  * for the administrators and the editorial secretaries of the journal. The papers for which such a user has declared
- * a conflict of interest are not listed (only counted); the platform administrators are not subject to the conflicts,
- * as in PapersVoter.
+ * a conflict of interest are not listed (only counted); the EPI administrators of the journal are not subject to the
+ * conflicts. ROLE_EPIADMIN is a role of the journal of the token, as in Episciences (Episciences_Auth::isRoot()).
  */
 final readonly class StatisticPapers
 {
@@ -64,13 +64,13 @@ final readonly class StatisticPapers
             throw new AccessDeniedException('The statistics of this journal are not available');
         }
 
-        if ($visibility !== ReviewSetting::DISPLAY_STATISTICS_SECRETARIES || $this->security->isGranted('ROLE_EPIADMIN')) {
+        if ($visibility !== ReviewSetting::DISPLAY_STATISTICS_SECRETARIES) {
             return;
         }
 
         $user = $this->security->getUser();
 
-        // the journal of the JWT (roles of this journal) must be the requested one
+        // the journal of the JWT (roles of this journal, ROLE_EPIADMIN included, as in Episciences) must be the requested one
         if (!$user instanceof User || !$this->security->isGranted('ROLE_SECRETARY') || $user->getCurrentJournalID() !== $journal->getRvid()) {
             throw new AccessDeniedException('The statistics of this journal are reserved for its editorial secretaries');
         }
@@ -82,16 +82,16 @@ final readonly class StatisticPapers
      */
     public function getConflictedPapers(Review $journal): array
     {
-        if ($this->security->isGranted('ROLE_EPIADMIN')) {
-            return [];
-        }
-
         $user = $this->security->getUser();
 
-        // the journal of the JWT (roles of this journal) must be the requested one;
+        // the journal of the JWT (roles of this journal, ROLE_EPIADMIN included, as in Episciences) must be the requested one;
         // ROLE_ADMINISTRATOR inherits ROLE_SECRETARY (see role_hierarchy), so ROLE_SECRETARY covers both
         if (!$user instanceof User || !$this->security->isGranted('ROLE_SECRETARY') || $user->getCurrentJournalID() !== $journal->getRvid()) {
             throw new AccessDeniedException(sprintf('The lists of papers (%s) are reserved for the administrators and the editorial secretaries of the journal', Statistic::WITH_PAPERS_PARAM));
+        }
+
+        if ($this->security->isGranted('ROLE_EPIADMIN')) {
+            return [];
         }
 
         if (!$journal->getSetting('isCoiEnabled')) {

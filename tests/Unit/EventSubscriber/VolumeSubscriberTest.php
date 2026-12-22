@@ -3,35 +3,76 @@
 namespace App\Tests\Unit\EventSubscriber;
 
 use App\Entity\Paper;
+use App\Entity\User;
 use App\Entity\Volume;
+use App\Entity\VolumePaperPosition;
 use App\EventSubscriber\VolumeSubscriber;
 use App\Repository\VolumeRepository;
+use ApiPlatform\Doctrine\Orm\Paginator;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\Tools\Pagination\Paginator as DoctrinePaginator;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class VolumeSubscriberTest extends TestCase
 {
-    private AuthorizationCheckerInterface&MockObject $authChecker;
+    private Security&MockObject $security;
     private VolumeRepository&MockObject $volumeRepo;
-    private LoggerInterface&MockObject $logger;
     private VolumeSubscriber $subscriber;
 
     protected function setUp(): void
     {
-        $this->authChecker = $this->createMock(AuthorizationCheckerInterface::class);
+        $this->security    = $this->createMock(Security::class);
         $this->volumeRepo  = $this->createMock(VolumeRepository::class);
-        $this->logger      = $this->createMock(LoggerInterface::class);
-        $this->subscriber  = new VolumeSubscriber($this->authChecker, $this->volumeRepo, $this->logger);
+        $this->subscriber  = new VolumeSubscriber($this->security, $this->volumeRepo);
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * Connects a user holding the roles (with their parents) in the journal of the token.
+     *
+     * @param list<string> $roles
+     */
+    private function connectAs(array $roles, int $rvId): void
+    {
+        $user = new User();
+        $user->setCurrentJournalID($rvId);
+
+        $this->security->method('getUser')->willReturn($user);
+        $this->security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, $roles, true));
+    }
+
+    /**
+     * A volume of the journal, whose two papers are expected to be set: one private, one public.
+     */
+    private function volumeWithPapers(int $rvId, int $expectedCount): Volume
+    {
+        $this->volumeRepo
+            ->method('fetchSortedPapersByVolumes')
+            ->with([1])
+            ->willReturn([1 => [
+                'privateCollection' => new ArrayCollection([$this->createMock(Paper::class)]),
+                'publicCollection' => new ArrayCollection([$this->createMock(Paper::class)]),
+            ]]);
+
+        $volume = $this->createMock(Volume::class);
+        $volume->method('getVid')->willReturn(1);
+        $volume->method('getRvid')->willReturn($rvId);
+        $volume->expects($this->once())
+            ->method('setPapers')
+            ->with($this->callback(static fn(ArrayCollection $c): bool => count($c) === $expectedCount))
+            ->willReturnSelf();
+        $volume->method('getPapers')->willReturn(new ArrayCollection());
+
+        return $volume;
+    }
 
     private function makeEvent(mixed $result): ViewEvent
     {
@@ -49,32 +90,79 @@ class VolumeSubscriberTest extends TestCase
         $this->assertSame('processVolumePapersCollection', $events[KernelEvents::VIEW][0]);
     }
 
-    // ------------------------------------------------------------------ single Volume item — secretary sees private + public
+    // ------------------------------------------------------------------ single Volume item — secretary of its journal sees private + public
 
-    public function testSecretarySeesAllPapers(): void
+    public function testSecretaryOfTheJournalSeesAllPapers(): void
     {
-        $paper1 = $this->createMock(Paper::class);
-        $paper2 = $this->createMock(Paper::class);
+        $this->connectAs(['ROLE_SECRETARY'], 1);
 
-        $privateCollection = new ArrayCollection([$paper1]);
-        $publicCollection  = new ArrayCollection([$paper2]);
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 2)));
+    }
+
+    // ------------------------------------------------------------------ the managed volume lists its papers in the order of the volume
+
+    public function testTheManagedVolumeKeepsTheOrderOfTheVolume(): void
+    {
+        $this->connectAs(['ROLE_SECRETARY'], 1);
+
+        $paper = static fn(int $paperId, ?int $position, int $status): Paper => new Paper()
+            ->setPaperid($paperId)
+            ->setStatus($status)
+            ->setVolumePaperPosition($position === null ? null : new VolumePaperPosition()->setVid(1)->setPaperid($paperId)->setPosition($position));
 
         $this->volumeRepo
             ->method('fetchSortedPapersByVolumes')
-            ->with([1])
-            ->willReturn([1 => ['privateCollection' => $privateCollection, 'publicCollection' => $publicCollection]]);
+            ->willReturn([1 => [
+                'privateCollection' => new ArrayCollection([$paper(30, 1, Paper::STATUS_SUBMITTED), $paper(10, null, Paper::STATUS_SUBMITTED)]),
+                'publicCollection' => new ArrayCollection([$paper(20, 0, Paper::STATUS_PUBLISHED), $paper(40, 2, Paper::STATUS_PUBLISHED), $paper(5, null, Paper::STATUS_PUBLISHED)]),
+            ]]);
 
-        $this->authChecker->method('isGranted')->willReturn(true);
-
-        $volume = $this->createMock(Volume::class);
-        $volume->method('getVid')->willReturn(1);
-        $volume->expects($this->once())
-            ->method('setPapers')
-            ->with($this->callback(static fn(ArrayCollection $c): bool => count($c) === 2))
-            ->willReturnSelf();
-        $volume->method('getPapers')->willReturn(new ArrayCollection());
+        $volume = new Volume()->setVid(1)->setRvid(1);
 
         $this->subscriber->processVolumePapersCollection($this->makeEvent($volume));
+
+        $this->assertSame(
+            [20, 30, 40, 5, 10],
+            array_map(static fn(Paper $paper): int => $paper->getPaperid(), $volume->getPapers()->toArray())
+        );
+    }
+
+    // ------------------------------------------------------------------ single Volume item — secretary of another journal sees only public
+
+    public function testSecretaryOfAnotherJournalSeesOnlyPublicPapers(): void
+    {
+        $this->connectAs(['ROLE_SECRETARY'], 2);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 1)));
+    }
+
+    // ------------------------------------------------------------------ single Volume item — editor assigned to the volume sees private + public
+
+    public function testEditorAssignedToTheVolumeSeesAllPapers(): void
+    {
+        $this->connectAs(['ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 1);
+        $this->volumeRepo->method('findAssignedEditorVolumeIds')->willReturn([1]);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 2)));
+    }
+
+    // ------------------------------------------------------------------ single Volume item — editor not assigned to the volume sees only public
+
+    public function testEditorNotAssignedToTheVolumeSeesOnlyPublicPapers(): void
+    {
+        $this->connectAs(['ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 1);
+        $this->volumeRepo->method('findAssignedEditorVolumeIds')->willReturn([2]);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 1)));
+    }
+
+    // ------------------------------------------------------------------ single Volume item — EPI administrator of another journal sees only public
+
+    public function testEpiAdminOfAnotherJournalSeesOnlyPublicPapers(): void
+    {
+        $this->connectAs(['ROLE_EPIADMIN', 'ROLE_SECRETARY'], 2);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->volumeWithPapers(1, 1)));
     }
 
     // ------------------------------------------------------------------ single Volume item — non-secretary sees only public
@@ -88,7 +176,6 @@ class VolumeSubscriberTest extends TestCase
             ->method('fetchSortedPapersByVolumes')
             ->willReturn([1 => ['privateCollection' => new ArrayCollection(), 'publicCollection' => $publicCollection]]);
 
-        $this->authChecker->method('isGranted')->willReturn(false);
 
         $volume = $this->createMock(Volume::class);
         $volume->method('getVid')->willReturn(1);
@@ -106,7 +193,6 @@ class VolumeSubscriberTest extends TestCase
     public function testEmptyFetchSortedPapersByVolumesUsesEmptyCollections(): void
     {
         $this->volumeRepo->method('fetchSortedPapersByVolumes')->willReturn([]);
-        $this->authChecker->method('isGranted')->willReturn(false);
 
         $volume = $this->createMock(Volume::class);
         $volume->method('getVid')->willReturn(1);
@@ -119,12 +205,54 @@ class VolumeSubscriberTest extends TestCase
         $this->subscriber->processVolumePapersCollection($this->makeEvent($volume));
     }
 
+    // ------------------------------------------------------------------ paginated collection
+
+    /**
+     * @param list<Volume> $volumes
+     */
+    private function paginator(array $volumes): Paginator
+    {
+        $query = $this->createStub(Query::class);
+        $query->method('getFirstResult')->willReturn(0);
+        $query->method('getMaxResults')->willReturn(30);
+
+        $doctrinePaginator = $this->createStub(DoctrinePaginator::class);
+        $doctrinePaginator->method('getQuery')->willReturn($query);
+        $doctrinePaginator->method('getIterator')->willReturn(new \ArrayIterator($volumes));
+
+        return new Paginator($doctrinePaginator);
+    }
+
+    public function testPaginatedVolumesAreProcessed(): void
+    {
+        $this->connectAs(['ROLE_SECRETARY'], 1);
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->paginator([$this->volumeWithPapers(1, 2)])));
+    }
+
+    /**
+     * As for the item and the array, a failure on a page of volumes is not swallowed: the response is an error, not
+     * volumes whose papers were not processed.
+     */
+    public function testAFailureOnPaginatedVolumesPropagates(): void
+    {
+        $this->volumeRepo->method('fetchSortedPapersByVolumes')->willThrowException(new \RuntimeException('query failed'));
+
+        $volume = $this->createMock(Volume::class);
+        $volume->method('getVid')->willReturn(1);
+        $volume->expects($this->never())->method('setPapers');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('query failed');
+
+        $this->subscriber->processVolumePapersCollection($this->makeEvent($this->paginator([$volume])));
+    }
+
     // ------------------------------------------------------------------ array of volumes
 
     public function testArrayOfVolumesIsProcessed(): void
     {
         $this->volumeRepo->method('fetchSortedPapersByVolumes')->willReturn([]);
-        $this->authChecker->method('isGranted')->willReturn(false);
 
         $volume = $this->createMock(Volume::class);
         $volume->method('getVid')->willReturn(1);
@@ -162,7 +290,6 @@ class VolumeSubscriberTest extends TestCase
             ->method('fetchSortedPapersByVolumes')
             ->with([1, 2])
             ->willReturn([]);
-        $this->authChecker->method('isGranted')->willReturn(false);
 
         $volume1 = $this->createMock(Volume::class);
         $volume1->method('getVid')->willReturn(1);
