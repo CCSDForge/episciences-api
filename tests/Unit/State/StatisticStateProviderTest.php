@@ -331,11 +331,11 @@ class StatisticStateProviderTest extends TestCase
     }
 
     /**
-     * As in PapersVoter, the platform administrators are not subject to the conflicts.
+     * The EPI administrators of the journal (ROLE_EPIADMIN is a role of the journal of the token) are not subject to the conflicts.
      */
-    public function testPlatformAdministratorIsNotSubjectToTheConflicts(): void
+    public function testEpiAdministratorOfTheJournalIsNotSubjectToTheConflicts(): void
     {
-        $statistics = $this->provideWithPapers(['indicator' => 'nb-submissions'], null, epiAdmin: true, coiEnabled: true, conflicts: [3]);
+        $statistics = $this->provideWithPapers(['indicator' => 'nb-submissions'], $this->administrator(1), epiAdmin: true, coiEnabled: true, conflicts: [3]);
 
         $this->assertSame([101, 102, 103, 104], $statistics[0]->getPapers());
         $this->assertSame(0, $statistics[0]->getHiddenPapers());
@@ -415,11 +415,11 @@ class StatisticStateProviderTest extends TestCase
     }
 
     /**
-     * As for the papers, the platform administrators are not subject to the conflicts.
+     * As for the papers, the EPI administrators of the journal are not subject to the conflicts.
      */
-    public function testPlatformAdministratorSeesAllTheReviews(): void
+    public function testEpiAdministratorOfTheJournalSeesAllTheReviews(): void
     {
-        $statistics = $this->provideWithPapers(['indicator' => ['reviews-requested', 'reviews-received']], null, epiAdmin: true, coiEnabled: true, conflicts: [3], operationName: self::EVALUATION_OPERATION);
+        $statistics = $this->provideWithPapers(['indicator' => ['reviews-requested', 'reviews-received']], $this->administrator(1), epiAdmin: true, coiEnabled: true, conflicts: [3], operationName: self::EVALUATION_OPERATION);
 
         $this->assertSame([201, 203, 204], array_column($statistics[0]->getReviews(), 'docid'));
         $this->assertSame(0, $statistics[0]->getHiddenReviews());

@@ -19,8 +19,10 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * The settings of a journal are only returned by GET /api/journals/{code}, as on the settings pages of Episciences:
- * the settings of the journal to its chief editors, administrators and editorial secretaries (JWT of this journal)
- * and to the platform administrators, the DOI settings to the platform administrators only.
+ * the settings of the journal to its EPI administrators, chief editors, administrators and editorial secretaries,
+ * the DOI settings to its EPI administrators only (JWT of this journal: ROLE_EPIADMIN is a role of the journal of
+ * the token, as Episciences_Auth::isRoot()). The other readers get the settings already public in Episciences
+ * (ISSN, contacts...), read by the front-ends.
  *
  * Serializes an in-memory journal with the context of the operations, through the API Platform normalizers
  * (property security included). Needs neither a database nor Solr.
@@ -41,7 +43,8 @@ class JournalSettingsVisibilityTest extends KernelTestCase
         yield 'administrator of the journal' => [['ROLE_ADMINISTRATOR'], self::RVID, true, false];
         yield 'chief editor of the journal' => [['ROLE_CHIEF_EDITOR'], self::RVID, true, false];
         yield 'secretary of another journal' => [['ROLE_SECRETARY'], self::RVID + 1, false, false];
-        yield 'platform administrator' => [['ROLE_EPIADMIN'], self::RVID + 1, true, true];
+        yield 'EPI administrator of the journal' => [['ROLE_EPIADMIN'], self::RVID, true, true];
+        yield 'EPI administrator of another journal' => [['ROLE_EPIADMIN'], self::RVID + 1, false, false];
     }
 
     /**
@@ -52,11 +55,14 @@ class JournalSettingsVisibilityTest extends KernelTestCase
     {
         $data = $this->normalize(Get::class, $roles, $tokenJournal);
 
-        if ($seesSettings) {
-            $this->assertSame([['setting' => 'displayEmptyVolumes', 'value' => '1'], ['setting' => 'encapsulateEditors', 'value' => '0']], $data['settings']);
-        } else {
-            $this->assertArrayNotHasKey('settings', $data);
-        }
+        $publicSettings = [['setting' => 'ISSN', 'value' => '1234-5678'], ['setting' => 'contactJournalNotice', 'value' => 'https://example.org/notice']];
+
+        $this->assertSame(
+            $seesSettings
+                ? [$publicSettings[0], $publicSettings[1], ['setting' => 'displayEmptyVolumes', 'value' => '1'], ['setting' => 'encapsulateEditors', 'value' => '0']]
+                : $publicSettings,
+            $data['settings']
+        );
 
         if ($seesDoiSettings) {
             $this->assertSame([['setting' => 'doiPrefix', 'value' => '10.0000']], $data['doiSettings']);
@@ -65,15 +71,30 @@ class JournalSettingsVisibilityTest extends KernelTestCase
         }
 
         $this->assertArrayNotHasKey('journalSettings', $data);
+        $this->assertArrayNotHasKey('publicSettings', $data);
     }
 
-    public function testTheCollectionNeverReturnsTheSettings(): void
+    /**
+     * @return iterable<string, array{list<string>|null}>
+     */
+    public static function collectionViewers(): iterable
     {
-        $data = $this->normalize(\ApiPlatform\Metadata\GetCollection::class, ['ROLE_EPIADMIN'], self::RVID);
+        yield 'anonymous' => [null];
+        yield 'EPI administrator' => [['ROLE_EPIADMIN']];
+    }
+
+    /**
+     * @param list<string>|null $roles null: anonymous
+     */
+    #[DataProvider('collectionViewers')]
+    public function testTheCollectionNeverReturnsTheSettings(?array $roles): void
+    {
+        $data = $this->normalize(\ApiPlatform\Metadata\GetCollection::class, $roles, self::RVID);
 
         $this->assertArrayNotHasKey('settings', $data);
         $this->assertArrayNotHasKey('doiSettings', $data);
         $this->assertArrayNotHasKey('journalSettings', $data);
+        $this->assertArrayNotHasKey('publicSettings', $data);
     }
 
     /**
@@ -142,7 +163,7 @@ class JournalSettingsVisibilityTest extends KernelTestCase
         $journal->setCode('dev');
         $journal->setName('Development journal');
 
-        foreach (['displayEmptyVolumes' => '1', 'doiPrefix' => '10.0000', 'encapsulateEditors' => '0'] as $name => $value) {
+        foreach (['ISSN' => '1234-5678', 'contactJournalNotice' => 'https://example.org/notice', 'displayEmptyVolumes' => '1', 'doiPrefix' => '10.0000', 'encapsulateEditors' => '0'] as $name => $value) {
             $setting = new ReviewSetting();
             $this->set($setting, 'rvid', self::RVID);
             $this->set($setting, 'setting', $name);

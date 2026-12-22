@@ -4,9 +4,12 @@ namespace App\Repository;
 
 use App\Entity\Paper;
 use App\Entity\ReviewSetting;
+use App\Entity\User;
+use App\Entity\UserAssignment;
 use App\Entity\Volume;
 use App\Entity\VolumePaper;
 use App\Entity\VolumePaperPosition;
+use App\Security\ManagedJournals;
 use App\Traits\CommitteeTrait;
 use App\Traits\ToolsTrait;
 use App\Traits\VolumeTrait;
@@ -26,26 +29,40 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
     use ToolsTrait;
     use VolumeTrait;
 
+    /**
+     * Filter of the journals whose volumes holding no published paper are listed, with their unpublished papers:
+     * the journal of the token when the user manages it (ManagedJournals::managedJournal()), null otherwise.
+     */
+    public const string MANAGED_JOURNAL_FILTER = 'managedJournal';
+
+    /**
+     * Filter of the volumes the user is assigned to as editor (findAssignedEditorVolumeIds()): listed even without
+     * published paper, with their unpublished papers.
+     */
+    public const string ASSIGNED_VOLUMES_FILTER = 'assignedVolumes';
+
+    /** @var array<string, list<int>> volumes assigned to an editor, by uid and journal */
+    private array $assignedEditorVolumeIds = [];
+
     public function __construct(ManagerRegistry $registry, private readonly PapersRepository $papersRepository, private readonly VolumePaperRepository $volumePaperRepository, private readonly LoggerInterface $logger)
     {
         parent::__construct($registry, Volume::class);
     }
 
-    public function getRange(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, bool $onlyPublished = true): array
+    /**
+     * The years of the volumes of the journal (every journal when null).
+     *
+     * @param int|null $managedJournal journal whose volumes holding no published paper are counted (MANAGED_JOURNAL_FILTER)
+     * @param list<int> $assignedVolumes volumes counted even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * @param bool $visibleOnly count the volumes listed by listQuery() only, also for every journal (see applyVisibleVolumes())
+     */
+    public function getRange(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, ?int $managedJournal = null, array $assignedVolumes = [], bool $visibleOnly = false): array
     {
         $qb = $this->createQueryBuilder('v');
         $qb->distinct();
         $qb->select("v.vol_year AS year");
 
-        if ($journalIdentifier) {
-            $qb->andWhere('v.rvid = :rvId');
-            $qb->setParameter('rvId', $journalIdentifier);
-
-            if (!$isEmptyVolumeDisplayed) {
-                $this->andOrExp($qb, 'v.vid', $this->getNoEmptyVolumesIdentifiers($journalIdentifier, $onlyPublished), false);
-            }
-
-        }
+        $this->applyVisibleVolumes($qb, $journalIdentifier, $isEmptyVolumeDisplayed, $managedJournal, $assignedVolumes, $visibleOnly);
 
         $qb->orderBy('year', \SortDirection::Descending);
         $result = $this->arrayCleaner(array_column(array_values($qb->getQuery()->getResult()), 'year'));
@@ -55,7 +72,14 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
     }
 
 
-    public function getTypes(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, bool $onlyPublished = true ): array
+    /**
+     * The types of the volumes of the journal (every journal when null).
+     *
+     * @param int|null $managedJournal journal whose volumes holding no published paper are counted (MANAGED_JOURNAL_FILTER)
+     * @param list<int> $assignedVolumes volumes counted even without published paper (ASSIGNED_VOLUMES_FILTER)
+     * @param bool $visibleOnly count the volumes listed by listQuery() only, also for every journal (see applyVisibleVolumes())
+     */
+    public function getTypes(int|string|null $journalIdentifier = null, bool $isEmptyVolumeDisplayed = false, ?int $managedJournal = null, array $assignedVolumes = [], bool $visibleOnly = false): array
     {
         $distinctTypes = [];
         $qb = $this->createQueryBuilder('v');
@@ -63,15 +87,7 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
         $qb->select("v.vol_type AS type");
         $qb->andWhere('v.vol_type IS NOT NULL');
 
-        if ($journalIdentifier) {
-            $qb->andWhere('v.rvid = :rvId');
-            $qb->setParameter('rvId', $journalIdentifier);
-
-            if (!$isEmptyVolumeDisplayed) {
-                $this->andOrExp($qb, 'v.vid', $this->getNoEmptyVolumesIdentifiers($journalIdentifier, $onlyPublished), false);
-            }
-
-        }
+        $this->applyVisibleVolumes($qb, $journalIdentifier, $isEmptyVolumeDisplayed, $managedJournal, $assignedVolumes, $visibleOnly);
 
         $set = $qb->getQuery()->getResult();
 
@@ -87,6 +103,33 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
 
         return $distinctTypes;
 
+    }
+
+    /**
+     * Restricts the facets to the volumes the list returns (listQuery()), so that a year or a type is only offered
+     * when choosing it returns a volume: the volumes holding a published paper, all the volumes of the managed
+     * journal and those assigned to the editor; every volume of a journal displaying the empty volumes.
+     *
+     * Without a journal, the facets were computed on every volume, while the list of every journal already hides the
+     * volumes without published paper: $visibleOnly applies the same rule there. It is off by default, as the check
+     * of the requested types (QueryTrait::processTypes()) accepts the types of every volume.
+     *
+     * @param list<int> $assignedVolumes
+     */
+    private function applyVisibleVolumes(QueryBuilder $qb, int|string|null $journalIdentifier, bool $isEmptyVolumeDisplayed, ?int $managedJournal, array $assignedVolumes, bool $visibleOnly): void
+    {
+        $rvId = $journalIdentifier ? (int)$journalIdentifier : null;
+
+        if ($rvId !== null) {
+            $qb->andWhere('v.rvid = :rvId');
+            $qb->setParameter('rvId', $rvId);
+        }
+
+        if ($isEmptyVolumeDisplayed || ($rvId === null && !$visibleOnly)) {
+            return;
+        }
+
+        $this->andOrExp($qb, 'v.vid', $this->getVisibleVolumesIdentifiers($rvId, $managedJournal, null, $assignedVolumes), false);
     }
 
     /**
@@ -232,7 +275,6 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
         $vIds = $filters['vid'] ?? null;
 
         $isDisplayEmptyVolume = $filters[ReviewSetting::DISPLAY_EMPTY_VOLUMES] ?? false;
-        $onlyPublished = !isset($filters['isGranted']) || !$filters['isGranted']; // FALSE IF GRANTED SECRETARY
 
         $qb = $this->createQueryBuilder($alias);
 
@@ -242,7 +284,7 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
         }
 
         if (!$isDisplayEmptyVolume) {  //   all volumes with published papers
-            $this->andOrExp($qb, sprintf('%s.vid', $alias ), $this->getNoEmptyVolumesIdentifiers($rvId, $onlyPublished), false);
+            $this->andOrExp($qb, sprintf('%s.vid', $alias ), $this->getVisibleVolumesIdentifiers($rvId, $filters[self::MANAGED_JOURNAL_FILTER] ?? null, null, $filters[self::ASSIGNED_VOLUMES_FILTER] ?? []), false);
         }
 
         if (!empty($types)){
@@ -298,29 +340,94 @@ class VolumeRepository extends AbstractRepository implements RangeInterface
 
     }
 
-    public function findOneByWithContext(array $criteria, ?array $orderBy = null, array $context = []): ?object
+    /**
+     * Whether the volume holds a published paper, as its main volume or as a secondary one.
+     */
+    public function hasPublishedPaper(int $vid): bool
     {
+        return $this->getNoEmptyVolumesIdentifiers(null, true, $vid) !== [];
+    }
 
-        $vid = $criteria['vid'] ?? null;
-
-        if (!$vid) {
-            return null;
+    /**
+     * Identifiers of the volumes listed to the user (of the journal when given):
+     * - for everyone, the volumes holding a published paper (the public list, without the setting of the journal on
+     *   the empty volumes);
+     * - for the secretaries (and the roles above), every volume of the journal they manage, even without any paper,
+     *   as the management of the volumes in Episciences (VolumeController::listAction() lists $review->getVolumes());
+     * - for the editors, the volumes they are assigned to as editor, even without any paper.
+     *
+     * @param ?int $managedJournal journal managed by the user (ManagedJournals::managedJournal())
+     * @param int|list<int>|null $ids for specific volume ids
+     * @param list<int> $assignedVolumes volumes assigned to the editor
+     * @return list<int>
+     */
+    private function getVisibleVolumesIdentifiers(?int $rvId, ?int $managedJournal, int|array|null $ids = null, array $assignedVolumes = []): array
+    {
+        // the requested journal is the managed one: all its volumes
+        if (ManagedJournals::isManaged($managedJournal, $rvId)) {
+            return $this->getVolumesIdentifiers($rvId, $ids);
         }
 
-        $isDisplayEmptyVolume = $context[ReviewSetting::DISPLAY_EMPTY_VOLUMES] ?? false;
+        $identifiers = $this->getNoEmptyVolumesIdentifiers($rvId, true, $ids);
 
-        if ($isDisplayEmptyVolume) {
-            return $this->findOneBy($criteria, $orderBy);
+        // every journal requested: all the volumes of the managed one, the volumes with a published paper of the others
+        if ($managedJournal !== null && $rvId === null) {
+            $identifiers = [...$identifiers, ...$this->getVolumesIdentifiers($managedJournal, $ids)];
         }
 
-        $onlyPublished = !isset($context['isGranted']) || !$context['isGranted']; // FALSE IF GRANTED SECRETARY
-        $result = $this->getNoEmptyVolumesIdentifiers(null, $onlyPublished, $vid);
+        $assignedVolumes = $ids === null ? $assignedVolumes : array_values(array_intersect($assignedVolumes, (array)$ids));
 
-        if (in_array($vid, $result, true)) {
-            return $this->findOneBy($criteria, $orderBy);
+        // the volumes assigned to the editor, kept when they belong to the requested journal
+        if ($assignedVolumes !== []) {
+            $identifiers = [...$identifiers, ...$this->getVolumesIdentifiers($rvId, $assignedVolumes)];
         }
 
-        return null;
+        return array_values(array_unique($identifiers));
+    }
+
+    /**
+     * Identifiers of the volumes of the journal (every journal when null), whatever their papers.
+     *
+     * @param int|list<int>|null $ids restricted to these volumes
+     * @return list<int>
+     */
+    public function getVolumesIdentifiers(?int $rvId, int|array|null $ids = null): array
+    {
+        $queryBuilder = $this->createQueryBuilder('volume')->select('volume.vid');
+
+        if ($rvId !== null) {
+            $queryBuilder->andWhere('volume.rvid = :rvId')->setParameter('rvId', $rvId);
+        }
+
+        if ($ids !== null) {
+            $queryBuilder->andWhere('volume.vid IN (:ids)')->setParameter('ids', (array)$ids, ArrayParameterType::INTEGER);
+        }
+
+        return array_map(intval(...), array_column($queryBuilder->getQuery()->getArrayResult(), 'vid'));
+    }
+
+    /**
+     * Volumes of the journal of the token to which the editor is currently assigned as editor (none without editor),
+     * read once per request.
+     *
+     * @return list<int>
+     */
+    public function findAssignedEditorVolumeIds(?User $editor): array
+    {
+        if (!$editor instanceof User) {
+            return [];
+        }
+
+        $key = sprintf('%s-%s', $editor->getUid(), $editor->getCurrentJournalID());
+
+        if (!isset($this->assignedEditorVolumeIds[$key])) {
+            $queryBuilder = ManagedJournals::assignedItemsQuery($this->getEntityManager(), 'editorAss');
+            ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_VOLUME, $editor);
+
+            $this->assignedEditorVolumeIds[$key] = array_values(array_unique(array_map(intval(...), array_column($queryBuilder->getQuery()->getArrayResult(), 'itemid'))));
+        }
+
+        return $this->assignedEditorVolumeIds[$key];
     }
 
     /**

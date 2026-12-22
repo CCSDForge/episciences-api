@@ -329,6 +329,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, JWTUser
             AppConstants::APP_CONST['normalizationContext']['groups']['user']['collection']['read'][0],
             'read:Me',
         ])]
+    #[ApiProperty(description: 'Roles of the user in the journal of the token (all the journals for the connected user)')]
     private Collection $userRoles;
 
 

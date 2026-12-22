@@ -13,11 +13,13 @@ use App\Entity\Volume;
 use App\Repository\PapersRepository;
 use App\Repository\RangeInterface;
 use App\Repository\ReviewRepository;
+use App\Repository\VolumeRepository;
 use App\Resource\Browse;
 use App\Resource\Range;
 use App\Resource\RangeType;
 use App\Resource\Search;
 use App\Resource\Statistic;
+use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
@@ -88,7 +90,7 @@ final class ApiCollectionNormalizer extends AbstractNormalizer implements Normal
 
         $hydraMember = $data['hydra:member'] ?? [];
 
-        $filters['isGranted'] = $this->security->isGranted('ROLE_SECRETARY');
+        $filters[VolumeRepository::MANAGED_JOURNAL_FILTER] = ManagedJournals::managedJournal($this->security);
 
         if ($operationClass === Search::class && $parsedUri[Search::TERMS_PARAM]) {
             $filters[Search::TERMS_PARAM] = $parsedUri[Search::TERMS_PARAM];
@@ -200,7 +202,7 @@ final class ApiCollectionNormalizer extends AbstractNormalizer implements Normal
 
         $id = $data['@id'] ?? null;
 
-        if ($operationClass === News::class || $operationClass === Volume::class | $operationClass === Paper::class) {
+        if ($operationClass === News::class || $operationClass === Volume::class || $operationClass === Paper::class) {
             $repo = $this->entityManager->getRepository($operationClass);
         }
 
@@ -261,14 +263,17 @@ final class ApiCollectionNormalizer extends AbstractNormalizer implements Normal
         } elseif ($operationClass === Volume::class || $operationClass === Section::class) {
             $data[sprintf('hydra:%s', PapersRepository::TOTAL_ARTICLE)] = 0;
 
-            if ($operationClass === Volume::class) {
+            if ($operationClass === Volume::class && $repo instanceof VolumeRepository) {
 
                 $isDisplayEmptyVolume = $filters[ReviewSetting::DISPLAY_EMPTY_VOLUMES] ?? false;
-                $onlyPublished = !isset($filters['isGranted']) || !$filters['isGranted']; // FALSE IF GRANTED SECRETARY
+                $managedJournal = $filters[VolumeRepository::MANAGED_JOURNAL_FILTER];
+                $assignedVolumes = $managedJournal === null ?
+                    $repo->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
 
+                // the facets follow the volumes of the list, also without requested journal (rvcode)
                 $rangeType = new RangeType()
-                    ->setTypes($repo->getTypes($rvId, $isDisplayEmptyVolume, $onlyPublished))
-                    ->setYears($repo->getRange($rvId, $isDisplayEmptyVolume, $onlyPublished));
+                    ->setTypes($repo->getTypes($rvId, $isDisplayEmptyVolume, $managedJournal, $assignedVolumes, true))
+                    ->setYears($repo->getRange($rvId, $isDisplayEmptyVolume, $managedJournal, $assignedVolumes, true));
 
                 $data[sprintf('hydra:%s', RangeInterface::RANGE)] = ['year' => $rangeType->getYears(), 'types' => $rangeType->getTypes()];
 

@@ -34,8 +34,9 @@ use App\OpenApi\QueryParameters;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Consult a particular Section',
-                description: 'Consult a particular Section, including its papers, by its identifier (sid).',
+                description: 'Consult a particular Section, including its papers, by its identifier (sid). A section without published paper returns a 404, as it is not listed; with a token, the users who manage it (editorial secretaries of its journal and roles above, editors assigned to it) still open it. ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
+                    new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING), // the section must belong to this journal
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
                 ],
             ),
@@ -53,7 +54,7 @@ use App\OpenApi\QueryParameters;
             openapi: new OpenApiOperation(
                 tags: [OpenApiFactory::OAF_TAGS['sections_volumes']],
                 summary: 'Sections list',
-                description: 'List the sections of the journals, optionally filtered by journal code (rvcode).',
+                description: 'List the sections of the journals, optionally filtered by journal code (rvcode). ' . self::TOKEN_ACCESS_DESCRIPTION,
                 parameters: [
                     new Parameter(name: 'rvcode', in: 'query', description: QueryParameters::JOURNAL_CODE_DESCRIPTION, schema: QueryParameters::STRING),
                     new Parameter(name: self::PAPERS_PARAM, in: 'query', description: self::PAPERS_PARAM_DESCRIPTION, schema: QueryParameters::BOOLEAN),
@@ -154,10 +155,10 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
         ]
 
     )]
-    #[ApiProperty(description: 'Papers of the section')]
+    #[ApiProperty(description: 'Papers of the section, the latest published first (then the latest version), the unpublished ones last')]
     private Collection $papers;
     #[ORM\OneToMany(mappedBy: 'section', targetEntity: SectionSetting::class)]
-    #[ApiProperty(security: "is_granted('ROLE_SECRETARY')")]
+    #[ApiProperty(security: Review::SETTINGS_SECURITY)]
     #[Groups(
         [
             AppConstants::APP_CONST['normalizationContext']['groups']['section']['item']['read'][0],
@@ -244,11 +245,29 @@ class Section extends AbstractVolumeSection implements EntityIdentifierInterface
     }
 
     /**
+     * Papers of the section without their obsolete versions (replaced by a later version of the same paper), as the
+     * papers of the volumes (VolumeRepository) and Episciences (Episciences_Volume::getSortedPapersFromVolume()):
+     * the previous versions of a paper are read through the paper itself (GET /api/papers/?paperid=).
+     *
+     * Filtered here rather than in the query: the papers are joined by the eager loading of API Platform, after
+     * AppQueryItemCollectionExtension, and a WHERE condition on them would also leave out the sections without
+     * papers or with obsolete versions only, which Episciences lists.
+     *
+     * Sorted here too: the joined papers have no order (the association has none and the query only sorts the
+     * sections), so MySQL could return them in any order. Unlike the volumes, the sections have no position: the
+     * papers are listed as in Episciences (Episciences_Section::loadIndexedPapers()), the latest published first,
+     * then the latest version (docid); the unpublished papers, without publication date, last.
+     *
      * @return \Doctrine\Common\Collections\Collection<int, \App\Entity\Paper>
      */
     public function getPapers(): Collection
     {
-        return $this->papers;
+        $papers = $this->papers->filter(static fn(Paper $paper): bool => $paper->getStatus() !== Paper::STATUS_OBSOLETE)->toArray();
+
+        usort($papers, static fn(Paper $a, Paper $b): int => [$b->getPublicationDate() !== null, $b->getPublicationDate(), $b->getDocid()] <=> [$a->getPublicationDate() !== null, $a->getPublicationDate(), $a->getDocid()]);
+
+        // a list: the serialized papers stay a JSON array
+        return new ArrayCollection($papers);
     }
 
     /**
