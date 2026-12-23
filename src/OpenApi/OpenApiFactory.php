@@ -68,6 +68,8 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
     public const string NOTE_ROLE_EPIADMIN = 'Confidential field: only returned to the EPI administrators (ROLE_EPIADMIN).';
     public const string NOTE_JOURNAL_EPIADMIN = 'Confidential field: only returned to the EPI administrators of the journal (ROLE_EPIADMIN, JWT of this journal).';
     public const string NOTE_JOURNAL_SETTINGS = 'Confidential field: only returned to the EPI administrators, the chief editors, the administrators and the editorial secretaries of the journal (JWT of this journal).';
+    /** The settings of a journal, unlike those of its volumes and sections, are partly public (ReviewSetting::PUBLIC_SETTINGS) */
+    public const string NOTE_JOURNAL_PUBLIC_SETTINGS = 'Partly confidential field: `GET /api/journals/{code}` returns the public settings to every reader, and all of them to the EPI administrators, the chief editors, the administrators and the editorial secretaries of the journal (JWT of this journal).';
 
     /**
      * Role-conditioned serialized properties, scoped by owning resource (schema name prefix).
@@ -102,7 +104,7 @@ final readonly class OpenApiFactory implements OpenApiFactoryInterface
             'status' => self::NOTE_JOURNAL_EPIADMIN,
             'creation' => self::NOTE_JOURNAL_EPIADMIN,
             'piwikid' => self::NOTE_JOURNAL_EPIADMIN,
-            'settings' => self::NOTE_JOURNAL_SETTINGS,
+            'settings' => self::NOTE_JOURNAL_PUBLIC_SETTINGS,
             'doiSettings' => self::NOTE_JOURNAL_EPIADMIN,
         ],
     ];

@@ -293,6 +293,33 @@ class PaperPrivateCollectionTest extends TestCase
         self::assertSame([Paper::STATUS_DELETED, Paper::STATUS_REMOVED], $this->parameter($queryBuilder, 'closedStatuses'));
     }
 
+    /**
+     * As in the lists of the gpl, the deleted and removed papers are listed to nobody, whatever the role and the
+     * scope; the staff of the journal still reads them one by one.
+     *
+     * @param string[] $roles
+     */
+    #[DataProvider('connectedRolesProvider')]
+    public function testDeletedAndRemovedPapersAreNeverListed(array $roles): void
+    {
+        $this->tokenJournalSettings = [];
+
+        foreach ([Paper::SCOPE_WORKSPACE, Paper::SCOPE_ALL] as $scope) {
+            $queryBuilder = $this->apply($this->security($this->user(), $roles), ['scope' => $scope]);
+
+            self::assertStringEndsWith(' AND o.status NOT IN (:closedStatuses)', $this->where($queryBuilder));
+            self::assertSame([Paper::STATUS_DELETED, Paper::STATUS_REMOVED], $this->parameter($queryBuilder, 'closedStatuses'));
+        }
+    }
+
+    public function testTheStaffStillReadsADeletedOrRemovedPaper(): void
+    {
+        $queryBuilder = $this->applyToItem($this->security($this->user(), ['ROLE_SECRETARY']));
+
+        self::assertStringNotContainsString('closedStatuses', $this->where($queryBuilder));
+        self::assertNull($queryBuilder->getParameter('closedStatuses'));
+    }
+
     public function testAuthorOnlySeesOwnPapersOfTheTokenJournal(): void
     {
         $queryBuilder = $this->apply($this->security($this->user(), ['ROLE_MEMBER']));
@@ -518,7 +545,7 @@ class PaperPrivateCollectionTest extends TestCase
         $queryBuilder = $this->apply($this->security($this->user(), $roles), ['scope' => Paper::SCOPE_ALL]);
         $where = $this->where($queryBuilder);
 
-        self::assertStringStartsWith('o.status IN (:publicStatuses) OR ', $where);
+        self::assertStringStartsWith('(o.status IN (:publicStatuses) OR ', $where);
         self::assertStringContainsString('o.rvid = :rvId', $where);
         self::assertSame([Paper::STATUS_PUBLISHED], $this->parameter($queryBuilder, 'publicStatuses'));
         self::assertSame('o.publicationDate DESC, o.when DESC', implode(', ', array_map('strval', $queryBuilder->getDQLPart('orderBy'))));
