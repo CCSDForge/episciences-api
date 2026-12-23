@@ -179,6 +179,38 @@ class EditorAssignmentsDatabaseTest extends TestCase
     }
 
     /**
+     * The list of papers holds neither the deleted nor the removed ones; the obsolete versions stay listed
+     */
+    public function testTheListOfPapersOfTheStaff(): void
+    {
+        $papers = $this->entityManager->createQueryBuilder()->select('o.docid')->from(Paper::class, 'o');
+
+        new AppQueryItemCollectionExtension($this->security(['ROLE_MEMBER', 'ROLE_SECRETARY']))
+            ->applyToCollection($papers, new QueryNameGenerator(), Paper::class, new GetCollection(name: Paper::COLLECTION_NAME), ['filters' => []]);
+
+        $docIds = array_map(intval(...), $papers->getQuery()->getSingleColumnResult());
+        sort($docIds);
+
+        $this->assertSame([1, 2, 3, 6], $docIds);
+    }
+
+    /**
+     * The papers read one by one: the deleted and removed ones stay open to the staff of their journal
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([7])]
+    #[\PHPUnit\Framework\Attributes\TestWith([8])]
+    public function testAClosedPaperReadByTheStaff(int $docId): void
+    {
+        $paper = $this->entityManager->createQueryBuilder()->select('o.docid')->from(Paper::class, 'o')
+            ->andWhere('o.docid = :docid')->setParameter('docid', $docId);
+
+        new AppQueryItemCollectionExtension($this->security(['ROLE_MEMBER', 'ROLE_SECRETARY']))
+            ->applyToItem($paper, new QueryNameGenerator(), Paper::class, ['docid' => $docId], new Get());
+
+        $this->assertSame([$docId], array_map(intval(...), $paper->getQuery()->getSingleColumnResult()));
+    }
+
+    /**
      * The sections and their joined papers, as API Platform joins them (alias of the eager loading)
      */
     private function sectionsQuery(): QueryBuilder
@@ -284,6 +316,10 @@ class EditorAssignmentsDatabaseTest extends TestCase
             3 => [21, self::JOURNAL, Paper::STATUS_PUBLISHED],
             4 => [30, self::OTHER_JOURNAL, Paper::STATUS_PUBLISHED],
             5 => [30, self::OTHER_JOURNAL, Paper::STATUS_SUBMITTED],
+            // without section
+            6 => [0, self::JOURNAL, Paper::STATUS_OBSOLETE],
+            7 => [0, self::JOURNAL, Paper::STATUS_DELETED],
+            8 => [0, self::JOURNAL, Paper::STATUS_REMOVED],
         ];
 
         foreach ($papers as $docId => [$sid, $rvId, $status]) {

@@ -359,6 +359,15 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
             $queryBuilder->andWhere($access);
         }
 
+        if (!$isItem) {
+            // No list of the gpl holds the deleted or removed papers for the staff, the editors or the authors
+            // (Episciences_Paper::NOT_LISTED_STATUS): the users who manage them read them one by one. The obsolete
+            // versions stay listed, unlike in the gpl: ?paperid= is the way to get the versions of a paper.
+            $queryBuilder
+                ->andWhere("$alias.status NOT IN (:closedStatuses)")
+                ->setParameter('closedStatuses', [Paper::STATUS_DELETED, Paper::STATUS_REMOVED]);
+        }
+
         if ($isOnlyAccepted && !$isItem) {
             // the accepted papers sorted as in offline mode (andWhereAcceptedOnly), whatever the role and the scope
             $queryBuilder->orderBy("$alias.modificationDate", \SortDirection::Descending);
