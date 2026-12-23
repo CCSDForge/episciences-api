@@ -1,4 +1,14 @@
 ---
+# Ansible Galaxy roles required for deployment
+# Install with:
+#   ansible-galaxy install -r requirements.yml
+#   ansible-galaxy collection install community.general ansible.posix
+
 roles:
   - name: ansistrano.deploy
+    src: ansistrano.deploy
+    version: '3.14.0'
+
   - name: ansistrano.rollback
+    src: ansistrano.rollback
+    version: '4.0.1'

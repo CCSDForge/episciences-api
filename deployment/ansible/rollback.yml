@@ -1,6 +1,26 @@
 ---
+# Episciences API - Ansistrano rollback playbook
+#
+# Usage:
+#   ansible-playbook rollback.yml -i inventory/preprod.ini
+#   ansible-playbook rollback.yml -i inventory/production.ini
+
 - name: Rollback Episciences API
   hosts: all
-  gather_facts: true
+  gather_facts: false
+
   roles:
-    - role: ansistrano.rollback
+    - ansistrano.rollback
+
+# Switching the `current` symlink alone leaves PHP-FPM opcache / realpath_cache
+# pointing at the previous release until php8.4-fpm is restarted.
+- name: Rolling restart of PHP-FPM after rollback (one server at a time)
+  hosts: all
+  gather_facts: false
+  serial: 1
+
+  tasks:
+    - name: Restart php8.4-fpm
+      ansible.builtin.command:
+        cmd: sudo /bin/systemctl restart php8.4-fpm
+      changed_when: true

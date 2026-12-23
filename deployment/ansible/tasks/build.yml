@@ -1,0 +1,83 @@
+---
+# Tasks executed in the release directory BEFORE the current symlink switch.
+# Shared paths (var/log, config/jwt) and shared/.env.local are already symlinked.
+
+- name: Check if composer.phar exists in shared directory
+  ansible.builtin.stat:
+    path: '{{ composer_phar_path }}'
+  register: composer_phar_stat
+
+- name: Download Composer 2 PHAR into shared directory
+  ansible.builtin.get_url:
+    url: https://getcomposer.org/download/latest-2.x/composer.phar
+    checksum: sha256:https://getcomposer.org/download/latest-2.x/composer.phar.sha256
+    dest: '{{ composer_phar_path }}'
+    mode: '0755'
+    force: '{{ update_composer | default(false) | bool }}'
+  when: not composer_phar_stat.stat.exists or (update_composer | default(false) | bool)
+
+# The release directory has no .git metadata (only {{ ansistrano_deploy_to }}/repo does).
+- name: Read deployed version label from Ansistrano repo cache
+  ansible.builtin.shell: |
+    EXACT_TAG=$(git describe --tags --exact-match 2>/dev/null || true)
+    if [ -n "$EXACT_TAG" ]; then
+      echo "$EXACT_TAG"
+    elif [ "{{ ansistrano_git_branch }}" = "main" ]; then
+      git describe --tags --abbrev=0 2>/dev/null || git rev-parse --short HEAD
+    else
+      SHORT_SHA=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+      echo "{{ ansistrano_git_branch }} (${SHORT_SHA})"
+    fi
+  args:
+    chdir: '{{ ansistrano_deploy_to }}/repo'
+    executable: /bin/bash
+  register: deployed_version_label
+  changed_when: false
+
+- name: Generate version.php in release directory
+  ansible.builtin.copy:
+    content: |
+      <?php
+      $appVersion='{{ deployed_version_label.stdout | trim }} ({{ ansible_date_time.date }} {{ ansible_date_time.time }} {{ ansible_date_time.tz_offset }})';
+    dest: '{{ ansistrano_release_path.stdout | trim }}/version.php'
+    mode: '0644'
+
+- name: Ensure public/build directory exists in release
+  ansible.builtin.file:
+    path: '{{ ansistrano_release_path.stdout | trim }}/public/build'
+    state: directory
+    mode: '0755'
+
+- name: Sync locally built Encore frontend assets into release
+  ansible.posix.synchronize:
+    src: '{{ playbook_dir }}/../../public/build/'
+    dest: '{{ ansistrano_release_path.stdout | trim }}/public/build/'
+    delete: true
+    recursive: true
+  delegate_to: localhost
+
+- name: Install Composer dependencies
+  ansible.builtin.command:
+    cmd: '{{ php_bin }} {{ composer_phar_path }} install --no-dev --optimize-autoloader --no-interaction --no-progress'
+    chdir: '{{ ansistrano_release_path.stdout | trim }}'
+  environment:
+    APP_ENV: '{{ symfony_env }}'
+    APP_DEBUG: '0'
+  changed_when: true
+
+- name: Compile .env files into .env.local.php
+  ansible.builtin.command:
+    cmd: '{{ php_bin }} {{ composer_phar_path }} dump-env {{ symfony_env }}'
+    chdir: '{{ ansistrano_release_path.stdout | trim }}'
+  changed_when: true
+
+- name: Clear and warm up Symfony cache
+  ansible.builtin.command:
+    cmd: '{{ php_bin }} {{ symfony_console_path }} cache:clear --env={{ symfony_env }} --no-debug'
+    chdir: '{{ ansistrano_release_path.stdout | trim }}'
+  changed_when: true
+
+- name: Ensure var/cache is group-writable for PHP-FPM
+  ansible.builtin.command:
+    cmd: chmod -R g+rwX "{{ ansistrano_release_path.stdout | trim }}/var/cache"
+  changed_when: false

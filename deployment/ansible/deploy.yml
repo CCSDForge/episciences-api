@@ -1,10 +1,79 @@
 ---
-- name: Deploy Episciences API
+# Episciences API - Ansistrano deployment playbook
+#
+# Strategy: two-play deployment for zero-downtime rolling restarts
+#   Play 1 (parallel): build Encore assets locally once, then deploy + build on all servers
+#   Play 2 (serial: 1): restart php8.4-fpm one server at a time
+#
+# Usage:
+#   ansible-playbook deploy.yml -i inventory/preprod.ini
+#   ansible-playbook deploy.yml -i inventory/production.ini
+#   ansible-playbook deploy.yml -i inventory/production.ini -e "ansistrano_git_branch=v2.1.0"
+#   ansible-playbook deploy.yml -i inventory/production.ini -e "build_assets_locally=false"
+#   ansible-playbook deploy.yml -i inventory/production.ini -e "update_composer=true"
+
+- name: Deploy Episciences API (parallel build)
   hosts: all
   gather_facts: true
-  vars:
-    ansistrano_after_symlink_shared_paths_tasks_file: "{{ playbook_dir }}/hooks/after-symlink-shared.yml"
-    ansistrano_after_symlink_tasks_file: "{{ playbook_dir }}/hooks/after-symlink.yml"
+
+  pre_tasks:
+    - name: Install Yarn dependencies locally
+      ansible.builtin.command:
+        cmd: node .yarn/releases/yarn-4.10.3.cjs install --immutable
+        chdir: '{{ playbook_dir }}/../..'
+      delegate_to: localhost
+      run_once: true
+      when: build_assets_locally | default(true) | bool
+      changed_when: false
+
+    - name: Build Encore frontend assets locally
+      ansible.builtin.command:
+        cmd: node .yarn/releases/yarn-4.10.3.cjs build
+        chdir: '{{ playbook_dir }}/../..'
+      delegate_to: localhost
+      run_once: true
+      when: build_assets_locally | default(true) | bool
+      changed_when: true
+
+    - name: Verify local Encore manifest exists
+      ansible.builtin.stat:
+        path: '{{ playbook_dir }}/../../public/build/manifest.json'
+      register: local_build_stat
+      delegate_to: localhost
+      run_once: true
+
+    - name: Fail if local Encore assets are missing
+      ansible.builtin.fail:
+        msg: >-
+          Directory 'public/build/' is missing manifest.json.
+          Build assets locally or leave build_assets_locally=true.
+      when: not local_build_stat.stat.exists
+      delegate_to: localhost
+      run_once: true
+
+    - name: Clear stale git remote refs and locks in Ansistrano repo cache
+      ansible.builtin.shell: |
+        if [ -d "{{ ansistrano_deploy_to }}/repo/.git" ]; then
+          cd "{{ ansistrano_deploy_to }}/repo"
+          find .git/refs/remotes -type f -delete 2>/dev/null || true
+          rm -f .git/packed-refs.lock .git/index.lock
+          git pack-refs --all
+        fi
+      args:
+        executable: /bin/bash
+      failed_when: false
+      changed_when: false
 
   roles:
-    - role: ansistrano.deploy
+    - ansistrano.deploy
+
+- name: Rolling restart of PHP-FPM (one server at a time)
+  hosts: all
+  gather_facts: false
+  serial: 1
+
+  tasks:
+    - name: Restart php8.4-fpm
+      ansible.builtin.command:
+        cmd: sudo /bin/systemctl restart php8.4-fpm
+      changed_when: true

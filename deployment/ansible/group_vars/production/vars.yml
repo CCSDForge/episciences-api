@@ -1,0 +1,9 @@
+---
+# Production - non-sensitive deployment variables
+
+ansistrano_git_branch: 'main'
+ansistrano_keep_releases: 2
+symfony_env: 'prod'
+
+# Local secrets file (gitignored) uploaded to shared/.env.local on each deploy
+local_env_secrets_file: '{{ playbook_dir }}/../../.env.production.local'

@@ -1,0 +1,9 @@
+# Preproduction inventory - copy to preprod.ini and fill in real values
+# preprod.ini is strictly gitignored
+
+[preprod]
+preprod-api-01 ansible_host=<VM1_IP_OR_HOSTNAME>
+# preprod-api-02 ansible_host=<VM2_IP_OR_HOSTNAME>
+
+[preprod:vars]
+ansible_port=22
