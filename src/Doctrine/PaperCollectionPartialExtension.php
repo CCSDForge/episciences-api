@@ -38,9 +38,10 @@ class PaperCollectionPartialExtension implements QueryCollectionExtensionInterfa
 {
     /**
      * Loaded even if not serialized: PapersVoter reads rvid,
-     * AbstractVolumeSection::setTotalPublishedArticles() reads status.
+     * AbstractVolumeSection::setTotalPublishedArticles() and Section::getPapers() read status,
+     * Section::getPapers() sorts the papers by publicationDate.
      */
-    private const array ALWAYS_LOADED_FIELDS = ['rvid', 'status'];
+    private const array ALWAYS_LOADED_FIELDS = ['rvid', 'status', 'publicationDate'];
 
     public function __construct(private readonly ClassMetadataFactoryInterface $serializerMetadataFactory)
     {

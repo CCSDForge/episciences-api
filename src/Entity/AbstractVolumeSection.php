@@ -15,6 +15,8 @@ abstract class AbstractVolumeSection
      * their number stays in totalPublishedArticles. Serialized by default.
      */
     public const PAPERS_PARAM = 'papers';
+    /** Appended to the descriptions of the operations: what a token changes */
+    public const TOKEN_ACCESS_DESCRIPTION = 'With a token, the EPI administrators, the chief editors, the administrators and the editorial secretaries of the journal of the token get its volumes and sections with all their papers (`status` of each paper, the unpublished ones included) and their `settings` (returned by the item endpoint only for a volume, by both endpoints for a section); its editors get those they are assigned to as editor with all their papers. The other users and the other journals get the response of a request without token, which is the public view.';
     public const PAPERS_PARAM_DESCRIPTION = 'If false, the papers (`papers`) are not returned, which makes the response much lighter; their number stays in `totalPublishedArticles`. Returned by default.';
 
     protected array $committee;

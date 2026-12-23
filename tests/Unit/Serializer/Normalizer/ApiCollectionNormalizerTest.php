@@ -8,12 +8,18 @@ use ApiPlatform\Metadata\GetCollection;
 use App\Doctrine\UnpaginatedCollectionLimitExtension;
 use App\Entity\Paper;
 use App\Entity\Review;
+use App\Entity\User;
+use App\Entity\Volume;
 use App\Repository\PapersRepository;
 use App\Repository\ReviewRepository;
+use App\Repository\VolumeRepository;
 use App\Serializer\Normalizer\ApiCollectionNormalizer;
 use App\Service\Solarium\Client;
 use App\Service\Solr\SolrAuthorService;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -192,6 +198,90 @@ class ApiCollectionNormalizerTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{list<string>, int|null, int|null, list<int>, string, int|null}>
+     */
+    public static function volumeRangeProvider(): iterable
+    {
+        $roles = [
+            'offline mode' => [[], null, null, []],
+            'member of the journal' => [['ROLE_MEMBER'], 1, null, []],
+            'editor of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR'], 1, null, [7]],
+            'secretary of the journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 1, 1, []],
+            'secretary of another journal' => [['ROLE_MEMBER', 'ROLE_GUEST_EDITOR', 'ROLE_EDITOR', 'ROLE_SECRETARY'], 2, 2, []],
+            'EPI administrator of another journal' => [['ROLE_MEMBER', 'ROLE_SECRETARY', 'ROLE_EPIADMIN'], 2, 2, []],
+        ];
+
+        foreach ($roles as $name => $role) {
+            yield $name => [...$role, '/api/volumes?rvcode=dev', 1];
+            yield $name . ', every journal' => [...$role, '/api/volumes', null];
+        }
+    }
+
+    /**
+     * The ranges of the volumes count the volumes the list returns: those holding no published paper for the managed
+     * journal and the volumes assigned to the editor only, also without requested journal
+     *
+     * @param list<string> $roles
+     * @param list<int> $assignedVolumes
+     */
+    #[DataProvider('volumeRangeProvider')]
+    public function testTheVolumeRangesCountTheUnpublishedVolumesOfTheManagedJournalsOnly(array $roles, ?int $tokenJournal, ?int $managedJournal, array $assignedVolumes, string $uri, ?int $rvId): void
+    {
+        $journal = $this->createStub(Review::class);
+        $journal->method('getRvid')->willReturn(1);
+
+        $journalRepository = $this->createStub(ReviewRepository::class);
+        $journalRepository->method('getJournalByIdentifier')->willReturn($journal);
+
+        $query = $this->createStub(Query::class);
+        $query->method('getArrayResult')->willReturn([]);
+
+        $queryBuilder = $this->createStub(QueryBuilder::class);
+        $queryBuilder->method('getRootEntities')->willReturn([Volume::class]);
+        $queryBuilder->method('getRootAliases')->willReturn(['alias']);
+        $queryBuilder->method('select')->willReturnSelf();
+        $queryBuilder->method('andWhere')->willReturnSelf();
+        $queryBuilder->method('setParameter')->willReturnSelf();
+        $queryBuilder->method('getQuery')->willReturn($query);
+
+        $volumeRepository = $this->createMock(VolumeRepository::class);
+        $volumeRepository->method('createQueryBuilder')->willReturn($queryBuilder);
+        $volumeRepository->method('findAssignedEditorVolumeIds')->willReturnCallback(
+            static fn(?User $editor): array => $editor instanceof User ? [7] : []
+        );
+        $volumeRepository->expects($this->once())->method('getTypes')->with($rvId, false, $managedJournal, $assignedVolumes, true)->willReturn([]);
+        $volumeRepository->expects($this->once())->method('getRange')->with($rvId, false, $managedJournal, $assignedVolumes, true)->willReturn([]);
+
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getRepository')->willReturnMap([
+            [Review::class, $journalRepository],
+            [Volume::class, $volumeRepository],
+        ]);
+
+        $user = null;
+
+        if ($tokenJournal !== null) {
+            $user = new User();
+            $user->setCurrentJournalID($tokenJournal);
+        }
+
+        $security = $this->createStub(Security::class);
+        $security->method('getUser')->willReturn($user);
+        $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => in_array($role, $roles, true));
+
+        $decorated = $this->createStub(NormalizerInterface::class);
+        $decorated->method('normalize')->willReturn(['@id' => '/api/volumes', 'hydra:totalItems' => 0, 'hydra:member' => []]);
+
+        $context = [
+            'resource_class' => Volume::class,
+            'operation' => new GetCollection(class: Volume::class),
+            'uri' => $uri,
+        ];
+
+        $this->createNormalizer($decorated, $entityManager, $security)->normalize([], ApiCollectionNormalizer::FORMAT, $context);
+    }
+
+    /**
      * @param array<string, mixed> $scope the expected scope of the facets
      * @param list<array<string, mixed>> $members
      * @param list<string> $requestedYears the expected years of the counts by type
@@ -273,7 +363,7 @@ class ApiCollectionNormalizerTest extends TestCase
         return $this->createNormalizer($decorated, $entityManager)->normalize(self::NESTED_DATA, ApiCollectionNormalizer::FORMAT, $context);
     }
 
-    private function createNormalizer(NormalizerInterface $decorated, ?EntityManagerInterface $entityManager = null): ApiCollectionNormalizer
+    private function createNormalizer(NormalizerInterface $decorated, ?EntityManagerInterface $entityManager = null, ?Security $security = null): ApiCollectionNormalizer
     {
         return new ApiCollectionNormalizer(
             $decorated,
@@ -281,7 +371,7 @@ class ApiCollectionNormalizerTest extends TestCase
             $this->createStub(SolrAuthorService::class),
             $this->createStub(Client::class),
             null,
-            $this->createStub(Security::class)
+            $security ?? $this->createStub(Security::class)
         );
     }
 }

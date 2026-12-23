@@ -110,7 +110,8 @@ class StatisticPapersTest extends TestCase
 
     /**
      * The paper lists ("withPapers") are reserved for the administrators and the editorial
-     * secretaries of the journal; the platform administrators get no conflict filtering.
+     * secretaries of the journal; its EPI administrators get no conflict filtering. ROLE_EPIADMIN is a role of
+     * the journal of the token, as in Episciences (Episciences_Auth::isRoot()).
      *
      * @param list<string> $roles granted roles (with the hierarchy)
      * @param list<int>    $userConflicts PAPERIDs for which the user declared a "yes" conflict
@@ -148,7 +149,7 @@ class StatisticPapersTest extends TestCase
         $this->addToAssertionCount(1);
 
         if ($accessible) {
-            // without COI, or for the platform administrator, no paper is hidden
+            // without COI, or for the EPI administrator of the journal, no paper is hidden
             $this->assertSame([], array_values($result));
         }
     }
@@ -168,8 +169,9 @@ class StatisticPapersTest extends TestCase
         yield 'secretary of the journal, COI disabled' => [42, $secretary, '0', [3], true];
         yield 'administrator of the journal, COI enabled, no conflict' => [42, $admin, '1', [], true];
         yield 'secretary of the journal, COI enabled, no conflict' => [42, $secretary, '1', [], true];
-        // platform administrator: exempt from the conflicts, whatever the journal
-        yield 'platform administrator of another journal' => [43, $epiAdmin, '1', [3], true];
+        // EPI administrator of the journal: exempt from the conflicts
+        yield 'EPI administrator of the journal, COI enabled' => [42, $epiAdmin, '1', [3], true];
+        yield 'EPI administrator of another journal' => [43, $epiAdmin, '1', [3], false];
     }
 
     /**
@@ -204,13 +206,14 @@ class StatisticPapersTest extends TestCase
         yield 'no setting: hidden' => [null, null, [], false];
         yield 'hidden: anonymous' => ['0', null, [], false];
         yield 'hidden: secretary of the journal' => ['0', 42, $secretary, false];
-        yield 'hidden: platform administrator' => ['0', 42, $epiAdmin, false];
+        yield 'hidden: EPI administrator of the journal' => ['0', 42, $epiAdmin, false];
         yield 'public: anonymous' => ['1', null, [], true];
         yield 'reserved: anonymous' => ['2', null, [], false];
         yield 'reserved: member of the journal' => ['2', 42, ['ROLE_MEMBER'], false];
         yield 'reserved: secretary of the journal' => ['2', 42, $secretary, true];
         yield 'reserved: secretary of another journal' => ['2', 43, $secretary, false];
-        yield 'reserved: platform administrator' => ['2', 43, $epiAdmin, true];
+        yield 'reserved: EPI administrator of the journal' => ['2', 42, $epiAdmin, true];
+        yield 'reserved: EPI administrator of another journal' => ['2', 43, $epiAdmin, false];
         yield 'empty: hidden' => ['', 42, $epiAdmin, false];
         yield 'other value: public, as in Episciences' => ['3', null, [], true];
     }

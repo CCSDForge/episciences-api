@@ -6,18 +6,18 @@ use ApiPlatform\Doctrine\Orm\Paginator;
 use ApiPlatform\Symfony\EventListener\EventPriorities;
 use App\Entity\Volume;
 use App\Repository\VolumeRepository;
+use App\Security\ManagedJournals;
 use App\Security\Voter\PapersVoter;
 use Doctrine\Common\Collections\ArrayCollection;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 
 readonly class VolumeSubscriber implements EventSubscriberInterface
 {
 
-    public function __construct(private AuthorizationCheckerInterface $authChecker, private VolumeRepository $volumeRepository, private LoggerInterface $logger)
+    public function __construct(private Security $security, private VolumeRepository $volumeRepository)
     {
 
     }
@@ -36,13 +36,9 @@ readonly class VolumeSubscriber implements EventSubscriberInterface
             $this->processVolumes([$object]);
 
         } elseif ($object instanceof Paginator) { // applied to paginated Collection
-
-            try {
-                $this->processVolumes(iterator_to_array($object->getIterator(), false));
-            } catch (\Exception $e) {
-                $this->logger->error($e->getMessage());
-            }
-
+            // No catch, as for the item and the array: a failure surfaces as an error instead of returning volumes
+            // whose papers were not processed.
+            $this->processVolumes(iterator_to_array($object->getIterator(), false));
         } elseif (is_array($object)) { // applied to Collection without pagination
             $this->processVolumes($object);
         }
@@ -73,26 +69,30 @@ readonly class VolumeSubscriber implements EventSubscriberInterface
             array_map(static fn(Volume $volume): int => $volume->getVid(), $volumes)
         );
 
+        // the unpublished papers are only listed in the volumes of the journals managed by the secretaries,
+        // and in the volumes assigned to the editors
+        $managedJournal = ManagedJournals::managedJournal($this->security);
+        $assignedVolumes = $managedJournal === null ?
+            $this->volumeRepository->findAssignedEditorVolumeIds(ManagedJournals::assignableEditor($this->security)) : [];
+
         foreach ($volumes as $volume) {
-            $this->processVolume($volume, $sortedPapers[$volume->getVid()] ?? []);
+            $isManaged = ManagedJournals::isManaged($managedJournal, $volume->getRvid()) || in_array($volume->getVid(), $assignedVolumes, true);
+            $this->processVolume($volume, $sortedPapers[$volume->getVid()] ?? [], $isManaged);
         }
     }
 
-    private function processVolume(Volume $volume, array $sortedPapers): void
+    private function processVolume(Volume $volume, array $sortedPapers, bool $isManaged): void
     {
         $privateCollection = $sortedPapers['privateCollection'] ?? new ArrayCollection();
         $publicCollection = $sortedPapers['publicCollection'] ?? new ArrayCollection();
 
-        if ($this->authChecker->isGranted('ROLE_SECRETARY', $volume)) {
-            $papersCollection = new ArrayCollection(array_merge($privateCollection->toArray(), $publicCollection->toArray()));
-            $volume
-                ->setPapers($papersCollection)
-                ->getPapers();
-
+        if ($isManaged) {
+            // The repository reads the papers in the order of the volume but splits them by status: appended to each
+            // other, the two collections listed the unpublished papers first, whatever their position. Hence the merged
+            // list is sorted again in the order of the volume (position, the papers without position last, then paper).
+            $volume->setPapers(new ArrayCollection(Volume::sortPapers(array_merge($privateCollection->toArray(), $publicCollection->toArray()))));
         } else {
-            $volume
-                ->setPapers($publicCollection)
-                ->getPapers();
+            $volume->setPapers($publicCollection);
         }
     }
 }

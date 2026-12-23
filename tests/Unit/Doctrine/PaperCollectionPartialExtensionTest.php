@@ -52,7 +52,7 @@ class PaperCollectionPartialExtensionTest extends TestCase
         $this->assertMatchesRegularExpression('/^SELECT partial o\.\{([a-z,]+)\} FROM App\\\\Entity\\\\Paper o$/i', $queryBuilder->getDQL());
         $fields = $this->getPartialFields($queryBuilder, 'o');
 
-        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status'], $fields);
+        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status', 'publicationDate'], $fields);
         $this->assertNotContains('document', $fields);
     }
 
@@ -73,7 +73,7 @@ class PaperCollectionPartialExtensionTest extends TestCase
 
         $fields = $this->getPartialFields($queryBuilder, 'o');
 
-        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status', 'document'], $fields);
+        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'paperid', 'doi', 'status', 'publicationDate', 'document'], $fields);
     }
 
     public function testPapersFetchJoinedInAnotherCollectionLoadOnlySerializedFields(): void
@@ -91,8 +91,9 @@ class PaperCollectionPartialExtensionTest extends TestCase
 
         $this->assertStringStartsWith('SELECT o, partial papers_a1.{', $queryBuilder->getDQL());
 
-        // status is read to count the published papers (AbstractVolumeSection::setTotalPublishedArticles())
-        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'status', 'paperid'], $this->getPartialFields($queryBuilder, 'papers_a1'));
+        // status is read to count the published papers (AbstractVolumeSection::setTotalPublishedArticles()) and to
+        // leave out the obsolete versions, publicationDate to sort the papers of the sections (Section::getPapers())
+        $this->assertEqualsCanonicalizing(['docid', 'rvid', 'status', 'publicationDate', 'paperid'], $this->getPartialFields($queryBuilder, 'papers_a1'));
     }
 
     public function testCollectionWithoutGroupsIsUnchanged(): void

@@ -4,6 +4,7 @@ namespace App\Security\Voter;
 
 use App\Entity\Paper;
 use App\Entity\PaperConflicts;
+use App\Entity\ReviewSetting;
 use App\Entity\User;
 use App\Entity\UserAssignment;
 use App\Repository\PaperConflictsRepository;
@@ -27,10 +28,6 @@ class PapersVoter extends Voter implements ResetInterface
     public const PAPERS_REVIEW = 'papers_review';
 
     public const PAPERS_FOLLOW = 'papers_follow';
-
-    /** Journal settings restricting the editors (copy editors) to the papers they are assigned to */
-    private const string SETTING_ENCAPSULATE_EDITORS = 'encapsulateEditors';
-    private const string SETTING_ENCAPSULATE_COPY_EDITORS = 'encapsulateCopyEditors';
 
     /** @var array<int, Paper|null> latest version of the papers already voted on, by docid */
     private array $latestVersions = [];
@@ -330,20 +327,26 @@ class PapersVoter extends Voter implements ResetInterface
     /**
      * Editorial staff of every paper of the journal for viewing the details of a paper, assigned or
      * not (DefaultController::isEditorialStaffOfEveryPaper in the gpl): the secretaries, and the
-     * editors (copy editors) when the journal explicitly sets their encapsulation to "0" (a setting
-     * never saved counts as restrictive). Managing a paper still requires being assigned to it.
+     * editors (copy editors) when the journal does not restrict them to their assigned papers (see
+     * Review::isEncapsulated()). Managing a paper still requires being assigned to it.
      */
     private function isEditorialStaffOfEveryPaper(User $authenticatedUser, Paper $paper): bool
     {
         return
             $this->isSecretary($authenticatedUser, $paper) ||
-            ($this->journalSetting($paper, self::SETTING_ENCAPSULATE_EDITORS) === '0' && $this->isEditor($authenticatedUser, $paper)) ||
-            ($this->journalSetting($paper, self::SETTING_ENCAPSULATE_COPY_EDITORS) === '0' && $this->isCopyEditor($authenticatedUser, $paper));
+            ($this->isNotEncapsulated($paper, ReviewSetting::ENCAPSULATE_EDITORS) && $this->isEditor($authenticatedUser, $paper)) ||
+            ($this->isNotEncapsulated($paper, ReviewSetting::ENCAPSULATE_COPY_EDITORS) && $this->isCopyEditor($authenticatedUser, $paper));
     }
 
-    private function journalSetting(Paper $paper, string $setting): ?string
+    /**
+     * Whether the journal of the paper leaves the editors (copy editors) free to read every paper; a paper
+     * without journal restricts them.
+     */
+    private function isNotEncapsulated(Paper $paper, string $setting): bool
     {
-        return $paper->getReview()?->getSetting($setting);
+        $journal = $paper->getReview();
+
+        return $journal !== null && !$journal->isEncapsulated($setting);
     }
 
     /**

@@ -12,14 +12,18 @@ use App\Entity\News;
 use App\Entity\Page;
 use App\Entity\Paper;
 use App\Entity\Review;
+use App\Entity\ReviewSetting;
 use App\Entity\Section;
 use App\Entity\User;
 use App\Entity\UserAssignment;
 use App\Entity\UserRoles;
-use App\Entity\Volume;
 use App\Exception\ResourceNotFoundException;
+use App\Repository\ReviewRepository;
+use App\Security\ManagedJournals;
 use App\Traits\QueryTrait;
 use Doctrine\ORM\Query\Expr\Andx;
+use Doctrine\ORM\Query\Expr\Func;
+use Doctrine\ORM\Query\Expr\Orx;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -31,12 +35,14 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 {
     use QueryTrait;
 
-    /** Journal settings restricting the editors (copy editors) to the papers they are assigned to */
-    private const string SETTING_ENCAPSULATE_EDITORS = 'encapsulateEditors';
-    private const string SETTING_ENCAPSULATE_COPY_EDITORS = 'encapsulateCopyEditors';
-
     /** Roles reading only the papers they are assigned to (unless they are editorial staff of every paper) */
     private const array ASSIGNED_ROLES = ['ROLE_EDITOR', 'ROLE_COPYEDITOR', 'ROLE_GUEST_EDITOR', 'ROLE_REVIEWER'];
+
+    /**
+     * Alias of the papers of the sections, joined by the eager loading of API Platform (EagerLoadingExtension, after
+     * this extension): a condition on it also restricts the papers loaded with the sections.
+     */
+    public const string EAGER_PAPERS_ALIAS = 'papers_a1';
 
     public function __construct(private Security $security)
     {
@@ -55,21 +61,12 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_COLLECTION] = true;
 
-        $rvCode = $context['filters']['rvcode'] ?? null;
-
-        if ($rvCode) {
-            $journal = $queryBuilder->getEntityManager()->getRepository(Review::class)->getJournalByIdentifier($rvCode);
-
-            if (!$journal) {
-                throw new ResourceNotFoundException(sprintf('Oops! not found Journal %s', $rvCode));
-            }
-
-            $context['filters']['rvid'] = $journal->getRvid();
-        }
-
-        $this->addWhere($queryBuilder, $resourceClass, $operation, $context);
+        $this->addWhere($queryBuilder, $resourceClass, $this->withRequestedJournal($queryBuilder, $context));
     }
 
+    /**
+     * @throws ResourceNotFoundException
+     */
     public function applyToItem(
         QueryBuilder                $queryBuilder,
         QueryNameGeneratorInterface $queryNameGenerator,
@@ -81,11 +78,48 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
     {
         $context[AppConstants::IS_APP_ITEM] = true;
 
-        $this->addWhere($queryBuilder, $resourceClass, $operation, $context);
+        // A section or a paper opens in the requested journal only (rvcode), as a volume (VolumeStateProvider) and
+        // as in Episciences (SectionsManager::find($sid, RVID), PaperController::viewAction() compares the journal
+        // of the paper with RVID). Without rvcode they open in every journal: their identifiers are unique across
+        // the journals. The other items ignore rvcode.
+        if ($resourceClass === Section::class || $resourceClass === Paper::class) {
+            $context = $this->withRequestedJournal($queryBuilder, $context);
+        }
+
+        $this->addWhere($queryBuilder, $resourceClass, $context);
+    }
+
+    /**
+     * Resolves the requested journal (rvcode) into its identifier (filters.rvid), applied by andWhereRequestedJournal().
+     *
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     * @throws ResourceNotFoundException when the journal does not exist
+     */
+    private function withRequestedJournal(QueryBuilder $queryBuilder, array $context): array
+    {
+        $rvCode = $context['filters']['rvcode'] ?? null;
+
+        // A falsy code ("0" included) means "no requested journal", as in Episciences (defineJournalConstants() in
+        // public/const.php tests !$rvCode): the journal 0 stands for the portal, not for a journal to scope to.
+        if (!$rvCode) {
+            return $context;
+        }
+
+        $reviewRepository = $queryBuilder->getEntityManager()->getRepository(Review::class);
+        $journal = $reviewRepository instanceof ReviewRepository ? $reviewRepository->getJournalByIdentifier($rvCode) : null;
+
+        if (!$journal) {
+            throw new ResourceNotFoundException(sprintf('Oops! not found Journal %s', $rvCode));
+        }
+
+        $context['filters']['rvid'] = $journal->getRvid();
+
+        return $context;
     }
 
     /** @param array<string, mixed> $context */
-    private function addWhere(QueryBuilder $queryBuilder, string $resourceClass, ?Operation $operation, array $context): void
+    private function addWhere(QueryBuilder $queryBuilder, string $resourceClass, array $context): void
     {
         $alias = $queryBuilder->getRootAliases()[0];
 
@@ -93,7 +127,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         $currentUser = $this->security->getUser();
 
         if ($currentUser?->getCurrentJournalID()) {
-            $this->privateAccessProcess($queryBuilder, $alias, $resourceClass, $currentUser, $operation, $context);
+            $this->privateAccessProcess($queryBuilder, $alias, $resourceClass, $currentUser, $context);
         } else {
             $this->publicAccessProcess($queryBuilder, $alias, $resourceClass, $context);
         }
@@ -150,7 +184,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 
     /**
      * Access of the anonymous users and of the users connected without journal: the published papers,
-     * and the volumes (sections) holding them.
+     * and the sections holding them. The volumes are read by VolumeStateProvider, without these extensions.
      *
      * @param array<string, mixed> $context
      */
@@ -168,8 +202,10 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
                 $this->andWherePublished($queryBuilder, "$alias.status", $resourceClass, $this->isItem($context));
                 $this->andWherePublicationYears($queryBuilder, $alias, $context);
             }
-        } elseif ($resourceClass === Volume::class || $resourceClass === Section::class) {
-            $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
+        } elseif ($resourceClass === Section::class) {
+            $this->sectionAccess($queryBuilder, $alias, $context);
+
+            return;
         } else {
             return;
         }
@@ -187,7 +223,6 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         string       $alias,
         string       $resourceClass,
         User         $currentUser,
-        ?Operation   $operation,
         array        $context
     ): void
     {
@@ -200,16 +235,87 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
                 ->andWhere("ur.rvid= :userVid")->setParameter('userVid', $currentUser->getCurrentJournalID());
         } elseif ($resourceClass === Paper::class) {
             $this->privatePaperAccess($queryBuilder, $alias, $currentUser, $context);
-        } elseif ($resourceClass === Volume::class || $resourceClass === Section::class) {
-            if (!$this->security->isGranted('ROLE_EDITOR')) {
-                $this->andWherePublished($queryBuilder, 'papers_a1.status', $resourceClass);
-            } elseif ($this->isJournalListOperation($operation)) {
-                // replaces the previous conditions: the editors read every volume (section) of their journal
-                $queryBuilder
-                    ->where("$alias.rvid= :rvId")
-                    ->setParameter('rvId', $currentUser->getCurrentJournalID());
-            }
+        } elseif ($resourceClass === Section::class) {
+            $this->sectionAccess($queryBuilder, $alias, $context);
         }
+    }
+
+    /**
+     * Sections read by any user (offline or connected), as in Episciences (gpl):
+     * - a list holds the sections with at least one paper the user may read (BrowseController::sectionAction()
+     *   lists the sections with papers), each with these papers only;
+     * - an item opens the same sections, and the empty ones for the users who manage them: see
+     *   SectionItemPapersExtension, which sets both conditions once the papers are joined.
+     * The volumes follow the same rules in VolumeStateProvider (VolumeRepository), read without these extensions.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function sectionAccess(QueryBuilder $queryBuilder, string $alias, array $context): void
+    {
+        if (!$this->isItem($context)) {
+            // the condition on the joined papers leaves out the sections without a readable paper, and restricts the
+            // papers loaded with the others
+            $queryBuilder->andWhere(self::sectionPapersCondition($this->security, $queryBuilder, $alias));
+        }
+
+        $this->andWhereRequestedJournal($queryBuilder, $alias, $context);
+    }
+
+    /**
+     * Condition on the papers of the sections (alias EAGER_PAPERS_ALIAS) that the current user may read, as in
+     * Episciences (gpl): the published papers for everyone; all the papers of every section of the journal of the
+     * token for the secretaries (and the roles above, EPI administrators included); all the papers of the sections
+     * they are assigned to as editor for the editors. The roles only apply to the journal of the token: the sections
+     * of the other journals are read as in offline mode.
+     *
+     * Used as a WHERE condition for the lists (sectionAccess()) and as a join condition for the items
+     * (SectionItemPapersExtension); sets its parameters on the query.
+     */
+    public static function sectionPapersCondition(Security $security, QueryBuilder $queryBuilder, string $alias): Orx|string
+    {
+        $papers = self::EAGER_PAPERS_ALIAS;
+        $published = "$papers.status = :published";
+        $queryBuilder->setParameter('published', Paper::STATUS_PUBLISHED);
+
+        $currentUser = $security->getUser();
+
+        // offline, or connected without journal: no role applies
+        if (!$currentUser instanceof User || !$currentUser->getCurrentJournalID()) {
+            return $published;
+        }
+
+        $managedSections = self::managedSectionsCondition($security, $queryBuilder, $alias, 'editorAss');
+
+        // the other roles (copy editors, reviewers, authors...) read the sections as in offline mode
+        return $managedSections === null ? $published : $queryBuilder->expr()->orX($managedSections, $published);
+    }
+
+    /**
+     * Condition on the sections whose papers are all read by the current user, published or not: those of the journal
+     * of the token for the secretaries (and the roles above), those they are currently assigned to as editor for the
+     * editors. Null when the user has no such role. Sets its parameters on the query.
+     *
+     * @param string $assignmentAlias alias of the assignments, unique in the query
+     */
+    public static function managedSectionsCondition(Security $security, QueryBuilder $queryBuilder, string $alias, string $assignmentAlias): Func|string|null
+    {
+        $managedJournal = ManagedJournals::managedJournal($security);
+
+        if ($managedJournal !== null) {
+            $queryBuilder->setParameter('managedRvId', $managedJournal);
+
+            return "$alias.rvid = :managedRvId";
+        }
+
+        $editor = ManagedJournals::assignableEditor($security);
+
+        if (!$editor instanceof User) {
+            return null;
+        }
+
+        ManagedJournals::setAssignedItemsParameters($queryBuilder, UserAssignment::ITEM_SECTION, $editor);
+
+        return $queryBuilder->expr()->in("$alias.sid", ManagedJournals::assignedItemsQuery($queryBuilder->getEntityManager(), $assignmentAlias)->getDQL());
     }
 
     /**
@@ -452,8 +558,7 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
 
     /**
      * Whether the editor (copy editor) reads every paper of the journal of the token, assigned or not:
-     * when the journal explicitly sets their encapsulation to "0", a setting never saved counting as
-     * restrictive (DefaultController::isEditorialStaffOfEveryPaper in the gpl).
+     * when the journal does not restrict them to their assigned papers (see Review::isEncapsulated()).
      */
     private function isEditorialStaffOfEveryPaper(QueryBuilder $queryBuilder, User $currentUser): bool
     {
@@ -468,8 +573,8 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         $journal = $queryBuilder->getEntityManager()->getRepository(Review::class)->findOneBy(['rvid' => $currentUser->getCurrentJournalID()]);
 
         return
-            ($isEditor && $journal?->getSetting(self::SETTING_ENCAPSULATE_EDITORS) === '0') ||
-            ($isCopyEditor && $journal?->getSetting(self::SETTING_ENCAPSULATE_COPY_EDITORS) === '0');
+            ($isEditor && $journal instanceof Review && !$journal->isEncapsulated(ReviewSetting::ENCAPSULATE_EDITORS)) ||
+            ($isCopyEditor && $journal instanceof Review && !$journal->isEncapsulated(ReviewSetting::ENCAPSULATE_COPY_EDITORS));
     }
 
     /**
@@ -527,20 +632,6 @@ class AppQueryItemCollectionExtension implements QueryItemExtensionInterface, Qu
         if ($rvId) {
             $queryBuilder->andWhere("$alias.rvid = :rvId")->setParameter('rvId', $rvId);
         }
-    }
-
-    /**
-     * Whether the operation lists the volumes (sections) of the journal, which the editors read whole.
-     */
-    private function isJournalListOperation(?Operation $operation): bool
-    {
-        if (!$operation instanceof HttpOperation) {
-            return false;
-        }
-
-        $uriTemplate = (string)$operation->getUriTemplate();
-
-        return str_starts_with($uriTemplate, Volume::DEFAULT_URI_TEMPLATE) || str_starts_with($uriTemplate, Section::DEFAULT_URI_TEMPLATE);
     }
 
     /** @param array<string, mixed> $context */
