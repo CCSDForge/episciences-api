@@ -15,10 +15,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * as Episciences redirects to it (DefaultController::redirectFromUnpublishedVersion() in the gpl), whoever the user:
  * e.g. an obsolete version, or a version under review read without the right role, leads to the published one.
  *
+ * A paper without published version leads to its latest accepted version: the accepted papers are public in the API,
+ * which lists them (only_accepted) with their paperid.
+ *
  * The identifier may also be a paperid (the docid of the first version of the paper), as documented.
  *
  * Both readings go through the Doctrine item provider, and so through the access restrictions of
- * AppQueryItemCollectionExtension: the published version is only returned if the user may read it.
+ * AppQueryItemCollectionExtension: the other version is only returned if the user may read it.
  *
  * @implements ProviderInterface<Paper>
  */
@@ -48,13 +51,14 @@ final readonly class PaperItemProvider implements ProviderInterface
             return null;
         }
 
-        $publishedDocId = $this->papersRepository->findPublishedDocId($requested);
+        $publicDocId = $this->papersRepository->findPublishedDocId($requested)
+            ?? $this->papersRepository->findLatestAcceptedDocId($requested);
 
-        // no published version, or the requested one itself (read again would give the same answer): not found
-        if ($publishedDocId === null || $publishedDocId === $requested) {
+        // no public version, or the requested one itself (read again would give the same answer): not found
+        if ($publicDocId === null || $publicDocId === $requested) {
             return null;
         }
 
-        return $this->itemProvider->provide($operation, ['docid' => $publishedDocId] + $uriVariables, $context);
+        return $this->itemProvider->provide($operation, ['docid' => $publicDocId] + $uriVariables, $context);
     }
 }
