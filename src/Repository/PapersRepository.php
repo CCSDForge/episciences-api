@@ -75,20 +75,12 @@ class PapersRepository extends ServiceEntityRepository
      */
     public function findPublishedDocId(int $docIdOrPaperId): ?int
     {
-        // the paper of the requested version; an identifier which is not a docid is taken as a paperid
-        $paperId = $this->createQueryBuilder('version')
-            ->select('version.paperid')
-            ->where('version.docid = :docId')
-            ->setParameter('docId', $docIdOrPaperId)
-            ->getQuery()
-            ->getOneOrNullResult()['paperid'] ?? $docIdOrPaperId;
-
         // a paper has a single published version; the latest one is kept if the data hold several
         $published = $this->createQueryBuilder('published')
             ->select('published.docid')
             ->where('published.paperid = :paperId')
             ->andWhere('published.status = :published')
-            ->setParameter('paperId', (int)$paperId)
+            ->setParameter('paperId', $this->findPaperId($docIdOrPaperId))
             ->setParameter('published', Paper::STATUS_PUBLISHED)
             ->orderBy('published.docid', 'DESC')
             ->setMaxResults(1)
@@ -96,6 +88,43 @@ class PapersRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
 
         return $published === null ? null : (int)$published['docid'];
+    }
+
+    /**
+     * The docid of the latest accepted version of a paper, given by the docid of any of its versions or by its
+     * paperid, null when none is accepted. The accepted papers are public in the API (only_accepted).
+     */
+    public function findLatestAcceptedDocId(int $docIdOrPaperId): ?int
+    {
+        // the latest date, then the latest docid, as findLatestVersion()
+        $accepted = $this->createQueryBuilder('accepted')
+            ->select('accepted.docid')
+            ->where('accepted.paperid = :paperId')
+            ->andWhere('accepted.status IN (:accepted)')
+            ->setParameter('paperId', $this->findPaperId($docIdOrPaperId))
+            ->setParameter('accepted', Paper::STATUS_ACCEPTED)
+            ->orderBy('accepted.when', 'DESC')
+            ->addOrderBy('accepted.docid', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $accepted === null ? null : (int)$accepted['docid'];
+    }
+
+    /**
+     * The paperid of the requested version; an identifier which is not a docid is taken as a paperid
+     */
+    private function findPaperId(int $docIdOrPaperId): int
+    {
+        $version = $this->createQueryBuilder('version')
+            ->select('version.paperid')
+            ->where('version.docid = :docId')
+            ->setParameter('docId', $docIdOrPaperId)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return (int)($version['paperid'] ?? $docIdOrPaperId);
     }
 
     /**

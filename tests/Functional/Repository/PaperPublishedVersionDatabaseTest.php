@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * The published version of a paper, found from any of its versions or from its paperid
+ * The published version of a paper, or its latest accepted version (findLatestAcceptedDocId()), found from any of its versions or from its paperid
  * (PapersRepository::findPublishedDocId(), Episciences_PapersManager::getPublishedPaperId() in the gpl), against a
  * real MySQL database.
  *
@@ -96,6 +96,21 @@ class PaperPublishedVersionDatabaseTest extends TestCase
         $this->assertSame($expected, $this->repository->findPublishedDocId($requested));
     }
 
+    /**
+     * @param int $requested docid of a version, or paperid
+     */
+    #[TestWith([40, 42], 'first version (also the paperid), obsolete')]
+    #[TestWith([41, 42], 'intermediate version, obsolete')]
+    #[TestWith([42, 42], 'the accepted version itself')]
+    #[TestWith([50, 51], 'accepted temporary version')]
+    #[TestWith([20, null], 'paper without accepted version')]
+    #[TestWith([10, null], 'published paper')]
+    #[TestWith([99, null], 'unknown identifier')]
+    public function testTheLatestAcceptedVersionOfThePaper(int $requested, ?int $expected): void
+    {
+        $this->assertSame($expected, $this->repository->findLatestAcceptedDocId($requested));
+    }
+
     private function insertData(): void
     {
         $connection = $this->entityManager->getConnection();
@@ -109,6 +124,11 @@ class PaperPublishedVersionDatabaseTest extends TestCase
             20 => [20, Paper::STATUS_OBSOLETE],
             21 => [20, Paper::STATUS_SUBMITTED],
             31 => [30, Paper::STATUS_PUBLISHED], // its first version (docid 30) is not stored
+            40 => [40, Paper::STATUS_OBSOLETE],
+            41 => [40, Paper::STATUS_OBSOLETE],
+            42 => [40, Paper::STATUS_STRICTLY_ACCEPTED],
+            50 => [50, Paper::STATUS_OBSOLETE],
+            51 => [50, Paper::STATUS_TMP_VERSION_ACCEPTED],
         ];
 
         foreach ($papers as $docId => [$paperId, $status]) {
