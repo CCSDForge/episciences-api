@@ -103,6 +103,9 @@ class PaperPublishedVersionDatabaseTest extends TestCase
     #[TestWith([41, 42], 'intermediate version, obsolete')]
     #[TestWith([42, 42], 'the accepted version itself')]
     #[TestWith([50, 51], 'accepted temporary version')]
+    #[TestWith([60, 62], 'several accepted versions: the latest date, also the latest docid')]
+    #[TestWith([70, 71], 'several accepted versions: the latest date, not the latest docid')]
+    #[TestWith([80, 82], 'several accepted versions of the same date: the latest docid')]
     #[TestWith([20, null], 'paper without accepted version')]
     #[TestWith([10, null], 'published paper')]
     #[TestWith([99, null], 'unknown identifier')]
@@ -116,7 +119,7 @@ class PaperPublishedVersionDatabaseTest extends TestCase
         $connection = $this->entityManager->getConnection();
         $platform = $connection->getDatabasePlatform();
 
-        // docid => paperid, status
+        // docid => paperid, status, date of the version (the same default date when omitted)
         $papers = [
             10 => [10, Paper::STATUS_OBSOLETE],
             11 => [10, Paper::STATUS_OBSOLETE],
@@ -129,10 +132,26 @@ class PaperPublishedVersionDatabaseTest extends TestCase
             42 => [40, Paper::STATUS_STRICTLY_ACCEPTED],
             50 => [50, Paper::STATUS_OBSOLETE],
             51 => [50, Paper::STATUS_TMP_VERSION_ACCEPTED],
+            // several accepted versions: the date is compared before the docid
+            60 => [60, Paper::STATUS_OBSOLETE],
+            61 => [60, Paper::STATUS_STRICTLY_ACCEPTED, '2020-01-01 00:00:00'],
+            62 => [60, Paper::STATUS_STRICTLY_ACCEPTED, '2021-01-01 00:00:00'],
+            70 => [70, Paper::STATUS_OBSOLETE],
+            71 => [70, Paper::STATUS_STRICTLY_ACCEPTED, '2021-01-01 00:00:00'],
+            72 => [70, Paper::STATUS_STRICTLY_ACCEPTED, '2020-01-01 00:00:00'],
+            80 => [80, Paper::STATUS_OBSOLETE],
+            81 => [80, Paper::STATUS_STRICTLY_ACCEPTED, '2020-01-01 00:00:00'],
+            82 => [80, Paper::STATUS_STRICTLY_ACCEPTED, '2020-01-01 00:00:00'],
         ];
 
-        foreach ($papers as $docId => [$paperId, $status]) {
-            $row = array_merge($this->requiredColumnDefaults(), ['DOCID' => $docId, 'PAPERID' => $paperId, 'RVID' => 1, 'STATUS' => $status]);
+        foreach ($papers as $docId => $paper) {
+            $row = array_merge($this->requiredColumnDefaults(), [
+                'DOCID' => $docId,
+                'PAPERID' => $paper[0],
+                'RVID' => 1,
+                'STATUS' => $paper[1],
+                'WHEN' => $paper[2] ?? '2000-01-01 00:00:00',
+            ]);
             // the reserved words (WHEN) are quoted
             $connection->insert(Paper::TABLE, array_combine(array_map($platform->quoteSingleIdentifier(...), array_keys($row)), $row));
         }
