@@ -54,6 +54,48 @@ class PaperItemProviderTest extends TestCase
     }
 
     /**
+     * The papers listed with only_accepted are read by their paperid, whose first version may be obsolete
+     */
+    public function testAPaperWithoutPublishedVersionLeadsToItsLatestAcceptedVersion(): void
+    {
+        $accepted = new Paper();
+        $calls = [];
+
+        $itemProvider = $this->createMock(ProviderInterface::class);
+        $itemProvider->expects($this->exactly(2))->method('provide')->willReturnCallback(
+            static function ($operation, array $uriVariables) use (&$calls, $accepted): ?Paper {
+                $calls[] = $uriVariables['docid'];
+
+                return $uriVariables['docid'] === 14 ? $accepted : null;
+            }
+        );
+
+        $papersRepository = $this->createMock(PapersRepository::class);
+        $papersRepository->expects($this->once())->method('findPublishedDocId')->with(10)->willReturn(null);
+        $papersRepository->expects($this->once())->method('findLatestAcceptedDocId')->with(10)->willReturn(14);
+
+        $this->assertSame($accepted, new PaperItemProvider($itemProvider, $papersRepository)->provide(new Get(), ['docid' => 10]));
+        // the access restrictions apply to the accepted version too
+        $this->assertSame([10, 14], $calls);
+    }
+
+    public function testThePublishedVersionIsPreferredToAnAcceptedOne(): void
+    {
+        $published = new Paper();
+
+        $itemProvider = $this->createStub(ProviderInterface::class);
+        $itemProvider->method('provide')->willReturnCallback(
+            static fn($operation, array $uriVariables): ?Paper => $uriVariables['docid'] === 12 ? $published : null
+        );
+
+        $papersRepository = $this->createMock(PapersRepository::class);
+        $papersRepository->method('findPublishedDocId')->willReturn(12);
+        $papersRepository->expects($this->never())->method('findLatestAcceptedDocId');
+
+        $this->assertSame($published, new PaperItemProvider($itemProvider, $papersRepository)->provide(new Get(), ['docid' => 10]));
+    }
+
+    /**
      * The published version is read with the same context: the requested journal (rvcode) applies to it too.
      */
     public function testThePublishedVersionIsReadInTheRequestedJournal(): void
@@ -79,7 +121,7 @@ class PaperItemProviderTest extends TestCase
     }
 
     /**
-     * No published version, or the published version is the requested one (not readable either): not found
+     * Neither published nor accepted version, or the published version is the requested one (not readable either): not found
      */
     #[TestWith([null])]
     #[TestWith([10])]
